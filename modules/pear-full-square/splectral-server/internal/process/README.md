@@ -1,6 +1,6 @@
 # process
 
-Splectral's server as its own process: the program, started, its state read, ended.
+SPLectral's server as its own process: the program, started, its state read, ended.
 
 ## Signature
 

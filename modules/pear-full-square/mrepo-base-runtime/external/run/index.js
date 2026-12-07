@@ -8,6 +8,7 @@ import { tmpdir } from 'bare-os'
 import { join } from 'bare-path'
 import { pathToFileURL } from 'bare-url'
 import { relative } from 'mycelium-uri'
+import { manifestOf } from 'mrepo-base-request'
 
 // The package and its target (a path inside the package: /test/validate).
 function target (subject) {
@@ -26,7 +27,10 @@ export async function run (exec, { args: [subject, ...args] = [] }) {
     if (bytes === null) return null
     try { return JSON.parse(bytes.toString()) } catch (err) { throw new Error(`not a document: ${p}`, { cause: err }) }
   }
-  const listed = (await read('/packages/manifest.json'))?.packages || {}
+  // its packages manifest's latest: its packages by name, as the in-situ
+  // tests read them
+  const manifest = await manifestOf(exec)
+  const listed = Object.fromEntries((manifest?.packages ?? []).map(({ name, ...p }) => [name, p]))
   if (!listed[pkg]) throw new Error(`not a package of this mrepo: ${pkg}`)
   const bundle = join(exec.runtime.dir, 'packages', `${pkg}.bundle`)
   if (!existsSync(bundle)) throw new Error(`its bundle missing: ${bundle}`)
@@ -35,7 +39,8 @@ export async function run (exec, { args: [subject, ...args] = [] }) {
   const dryRun = args.includes('dry-run')
   // the in-situ tests: which mrepo (MREPO), which package (PACKAGE), and the
   // mrepo's state handed over (SITU: a file, removed after): its info as
-  // extracted, its layers, its packages manifest, each linked bundle's hash
+  // extracted, its layers, its packages manifest (its packages, the sources
+  // it records), each linked bundle's hash
   const situ = mkdtempSync(join(tmpdir(), 'situ-'))
   let r
   try {
@@ -48,15 +53,18 @@ export async function run (exec, { args: [subject, ...args] = [] }) {
       info: { index: await read('/info/index.json'), packages: await read('/info/packages.json'), problems: await read('/info/problems.json') },
       layers: (await exec.runtime.branches()).filter(b => !b.startsWith('execute/')),
       packages: listed,
+      sources: manifest?.sources ?? [],
       linked
     }))
-    exec.log('debug', 'situ', { packages: Object.keys(listed).length, linked: Object.values(linked).filter(Boolean).length })
-    r = await exec.step('run', x => ({ package: pkg, target: t, dryRun, units: x?.units?.length ?? null }), () => dispatcher.run(t, { dryRun, env: { MREPO: exec.runtime.dir, PACKAGE: pkg, SITU: join(situ, 'situ.json') } }))
+    exec.log('debug', 'situ', `Its state handed over: ${Object.keys(listed).length} packages listed, ${Object.values(linked).filter(Boolean).length} linked.`)
+    r = await exec.step('run', x => `Ran ${t} of ${pkg}${dryRun ? ', dry' : ''}${x?.units ? `: ${x.units.length} units` : ''}.`, () => dispatcher.run(t, { dryRun, env: { MREPO: exec.runtime.dir, PACKAGE: pkg, SITU: join(situ, 'situ.json') } }))
   } finally { rmSync(situ, { recursive: true, force: true }) }
-  if (dryRun) return { target: t, runs: r }
-  if (t === '/protocol' || t === '/deploy') return { target: t, offers: Object.keys(r).filter(k => k !== 'default') }
-  // a test's result: summarised in the log, whole in the output
-  for (const u of r.units || []) exec.log(u.ok ? 'info' : 'error', 'unit', { unit: u.unit, ok: u.ok, tests: u.tests, failures: u.failures })
-  return r
+  if (dryRun) return [`Would run at ${t} of ${pkg}, nothing run:`, ...(Array.isArray(r) ? r : Object.keys(r ?? {}))].join('\n')
+  if (t === '/protocol' || t === '/deploy') return `${pkg} offers at ${t}: ${Object.keys(r).filter(k => k !== 'default').join(', ')}.`
+  // a test's result: said, a unit a line; one that failed fails the request
+  const n = c => (c ? `${c.passed} of ${c.total}` : 'no')
+  const units = (r.units || []).map(u => `${u.unit}: ${u.ok ? 'passed' : 'failed'}, ${n(u.tests)} tests, ${n(u.asserts)} asserts${(u.failures || []).map(f => `\n  not ok: ${typeof f === 'string' ? f : [f.test, ...(f.died ? ['ended with no result'] : []), ...(f.asserts || []).map(a => `${a.message}${a.actual != null || a.expected != null ? ` (actual ${a.actual ?? '-'}, expected ${a.expected ?? '-'})` : ''}`)].join(' | ')}`).join('')}`)
+  const bad = (r.units || []).filter(u => !u.ok).length
+  if (!r.ok) throw new Error([`the tests at ${t} of ${pkg} did not pass: ${bad} of ${units.length} units failed`, ...units].join('\n'))
+  return [`Passed: ${t} of ${pkg}, ${units.length} ${units.length === 1 ? 'unit' : 'units'}.`, ...units].join('\n')
 }
-

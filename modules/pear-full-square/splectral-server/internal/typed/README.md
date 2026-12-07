@@ -6,7 +6,7 @@ The cascade, each level in AVRO's single-object encoding: the envelope
 and the core (`pear-full-square/mycelium-value-avro/record`), the data
 form (`pear-full-square/splectral-server/data`), its output: the schema
 the component asked for (`as`) where the output is valid as it, else
-`json`. Today Splectral's typed stream: `help/annotate`'s answer to the
+`json`. Today SPLectral's typed stream: `help/annotate`'s answer to the
 help viewer.
 
 ## Signature

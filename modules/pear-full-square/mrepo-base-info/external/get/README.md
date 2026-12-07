@@ -28,18 +28,21 @@ any other's. The keywords are read in a package's context:
   package that has it; else each package that has it, a choice each,
   kept apart, each written with its context to go on with.
 - **The mrepo's own keywords** need none: the top, each organisation
-  (its packages, the contexts), `modules`, `third-party`, `schemas`.
+  (its packages, the contexts), `modules`, `third-party`.
 
 ## Returns
 
-`{ keyword, context?, choices }`: the keyword as it is asked, in its
-context (`haiccing/base-package-boot/deploy`); the context, the package,
-when there is one; each choice a page the keyword reaches, `{ title,
-oneliner, page, below, context?, packages, keyword?, see?, generated?
-}`: its text without its menus (a section: its text), each keyword below
-it, `{ keyword, oneliner, choices }`, written as it is asked, in its
-context: what to ask next, as it is. A choice of several packages
-carries its own `keyword` and `context`.
+What is said: its first line the keyword as it is asked, in its context,
+and what it is (`haiccing/base-package-boot/deploy: Deploys a child.`);
+then `Below it:`, a line each keyword below it, written as it is asked,
+with what it is (`- <keyword>: <oneliner>`): what to ask next, as it is.
+Several choices (a short keyword several packages have): each apart,
+under `== <keyword> (<package>): <oneliner>`. Attached: the page itself,
+a text (`avro/string`), without its menus (a section: its text), named
+by its title, one a choice; the page is the product, attached and not
+also said. The structure itself, for what
+needs it exactly: the info layer's indexes (`info/index.json`, each
+package's `index.json`, `keywords.json`).
 
 ## Errors
 

@@ -1,11 +1,11 @@
 # site
 
-The Splectral site, a static page: its tabs, Splectral's own page and each component, a section's page within.
+The SPLectral site, a static page: its tabs, SPLectral's own page and each component, a section's page within.
 
 ## Signature
 
 `site({ tabs, selected, content })`: `tabs` each `{ name, label, href }`,
-`href` its section's own address: Splectral's own page first
+`href` its section's own address: SPLectral's own page first
 (`install`, at `/install`), then each component (`/<position>/`); `selected` the tab whose section is shown;
 `content` that section's page, whole, as it was answered.
 

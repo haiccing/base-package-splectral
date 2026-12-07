@@ -1,6 +1,6 @@
 # mrepo/
 
-The package's part of the structure: the Splectral mrepo's list of packages and its runtime config.
+The package's part of the structure: the SPLectral mrepo's list of packages and its runtime config.
 
 - **Its packages** (`packages/.layer.json`): the runtime, the info
   protocol, the protocol protocol, the service protocol, and this
@@ -10,7 +10,7 @@ The package's part of the structure: the Splectral mrepo's list of packages and 
 
 ## Runtime config
 
-- **`runtime/service.json`**: the service state, `booted`: the Splectral
+- **`runtime/service.json`**: the service state, `booted`: the SPLectral
   mrepo is service managed.
 - **At `boot`**: `help`, `info`, `runtime` and `service` activated.
 - **`commission`**, run once by its runtime as it starts after its

@@ -112,7 +112,7 @@ export const PAGE = `<!doctype html>
     document.getElementById('empty').hidden = true
     document.getElementById('scroll').hidden = false
   }
-  // the install: its mrepos, a tree; a swarm's nodes under their swarm
+  // the install: its mrepos, a tree; a swarm's peers under their swarm
   function badge (cls, text) { var b = document.createElement('span'); b.className = 'badge' + (cls ? ' ' + cls : ''); b.textContent = text; return b }
   function row (depth, cls) { var d = document.createElement('div'); d.className = 'node' + (cls ? ' ' + cls : ''); d.style.paddingLeft = (12 + depth * 22) + 'px'; return d }
   function span (cls, text) { var e = document.createElement('span'); e.className = cls; e.textContent = text; return e }

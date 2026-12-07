@@ -2,7 +2,7 @@
 
 The commands of an install seen in a browser, as they arrive.
 
-The boot mrepo is there (`haicc boot/deploy`). Splectral is deployed as
+The boot mrepo is there (`haicc boot/deploy`). SPLectral is deployed as
 an mrepo of its own; its service's start starts the server, which
 follows the boot mrepo's records.
 

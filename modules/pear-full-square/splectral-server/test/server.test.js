@@ -44,8 +44,8 @@ const ask = (url, method = 'GET') => new Promise((resolve, reject) => {
 })
 
 test('a completed record summed up in a line', (t) => {
-  const line = summaryOf(record(1, { command: ['haicc', 'host', 'haicc', 'swarms/swarm-1/node-1', 'crud/create', 'notes'], log: [{ event: 'request.sent', mrepo: 'local/host' }, { event: 'request.sent', mrepo: 'swarm-1/node-1', jump: ['host'] }, { event: 'request.changed', target: 'main', count: 2, jump: ['host', 'swarms/swarm-1/node-1'] }, { event: 'request.changed', target: 'help', count: 3 }] }))
-  t.alike(line, { key: KEYS[1], sent: '2026-11-16T10:00:01.000Z', done: '2026-11-16T10:00:01.250Z', ms: 250, from: '/haicc/terminal', command: 'haicc host haicc swarms/swarm-1/node-1 crud/create notes', ok: true, error: null, through: ['local/host', 'swarm-1/node-1'], changed: 5 }, 'its key, when it was sent and completed and the time between, who asked, the command as typed, its result, the mrepos it was sent on to in order, how much it changed')
+  const line = summaryOf(record(1, { command: ['haicc', 'host', 'haicc', 'swarms/swarm-1/peer-1', 'crud/create', 'notes'], log: [{ event: 'request.sent', mrepo: 'local/host' }, { event: 'request.sent', mrepo: 'swarm-1/peer-1', jump: ['host'] }, { event: 'request.changed', target: 'main', count: 2, jump: ['host', 'swarms/swarm-1/peer-1'] }, { event: 'request.changed', target: 'help', count: 3 }] }))
+  t.alike(line, { key: KEYS[1], sent: '2026-11-16T10:00:01.000Z', done: '2026-11-16T10:00:01.250Z', ms: 250, from: '/haicc/terminal', command: 'haicc host haicc swarms/swarm-1/peer-1 crud/create notes', ok: true, error: null, through: ['local/host', 'swarm-1/peer-1'], changed: 5 }, 'its key, when it was sent and completed and the time between, who asked, the command as typed, its result, the mrepos it was sent on to in order, how much it changed')
   const failed = summaryOf(record(2, { error: 'not now: service start (the service is started)' }))
   t.alike([failed.ok, failed.error], [false, 'not now: service start (the service is started)'], 'one that failed: not ok, what it said')
   t.alike(summaryOf(record(3, { log: [] })).through, [], 'sent on nowhere: executed where it arrived')
@@ -88,7 +88,7 @@ function done (through, output, error = null) {
   return { topic: '/outbox', offset, timestamp: `2026-11-16T11:00:${String(n).padStart(2, '0')}.000Z`, headers: {}, value: { topic: '/haicc/terminal', offset, timestamp: `2026-11-16T11:00:${String(n).padStart(2, '0')}.000Z`, headers: {}, value: form } }
 }
 
-test('the install folded from its completed records: its mrepos a tree, each with its state; a swarm node one node, its container part of it', (t) => {
+test('the install folded from its completed records: its mrepos a tree, each with its state; a swarm\'s peer one node, its container part of it', (t) => {
   const s = createStructure('local/boot')
   const at = uri => s.snapshot().nodes.find(x => x.uri === uri) ?? null
   t.alike(s.snapshot(), { root: 'local/boot', version: 0, nodes: [{ uri: 'local/boot', parent: null, at: '.', package: null, service: null, container: null, depth: 0 }] }, 'nothing yet: the root alone')
@@ -98,27 +98,27 @@ test('the install folded from its completed records: its mrepos a tree, each wit
   t.is(at('local/host').service, 'initialised', 'a service command sent on to it: its state')
   s.apply(done(['local/host'], { service: 'started', state: 'started' }))
   t.is(s.apply(done(['local/host'], [{ uri: ['main', 'swarms'], value: {}, children: ['swarm-1'], outcome: 'created' }])), null, 'a command that says nothing of the structure: nothing changed')
-  s.apply(done(['local/host'], { deployed: 'swarms/swarm-1/node-1', mrepo: 'swarm-1/node-1', package: 'haiccing/base-component-haicc' }))
-  s.apply(done(['local/host'], { deployed: 'swarms/swarm-1/node-2', mrepo: 'swarm-1/node-2', package: 'haiccing/base-component-haicc' }))
-  t.alike(s.snapshot().nodes.map(x => [x.depth, x.uri, x.parent]), [[0, 'local/boot', null], [1, 'local/host', 'local/boot'], [2, 'swarm-1/node-1', 'local/host'], [2, 'swarm-1/node-2', 'local/host']], 'the tree: each parent before its children, the children by position')
+  s.apply(done(['local/host'], { deployed: 'swarms/swarm-1/peer-1', mrepo: 'swarm-1/peer-1', package: 'haiccing/base-component-haicc' }))
+  s.apply(done(['local/host'], { deployed: 'swarms/swarm-1/peer-2', mrepo: 'swarm-1/peer-2', package: 'haiccing/base-component-haicc' }))
+  t.alike(s.snapshot().nodes.map(x => [x.depth, x.uri, x.parent]), [[0, 'local/boot', null], [1, 'local/host', 'local/boot'], [2, 'swarm-1/peer-1', 'local/host'], [2, 'swarm-1/peer-2', 'local/host']], 'the tree: each parent before its children, the children by position')
   t.is(s.snapshot().version, 5, 'its version: one a change (the deploys, the service moved twice), none for what changed nothing')
-  t.alike(mreposOf(s.snapshot()), { version: 5, mrepos: [{ at: '.', depth: 0, package: null }, { at: 'host', depth: 1, package: 'haiccing/base-component-haicc' }, { at: 'host/swarms/swarm-1/node-1', depth: 2, package: 'haiccing/base-component-haicc' }, { at: 'host/swarms/swarm-1/node-2', depth: 2, package: 'haiccing/base-component-haicc' }] }, 'the mrepos as a command names them: each by its position from the root')
-  s.apply(done(['local/host', 'swarm-1/node-1'], { service: 'started', state: 'started' }))
-  // its container: a swarm node is one node
-  t.is(s.apply(done(['local/host', 'swarm-1/node-1'], { created: 'container', mrepo: 'swarm-1/node-1/container', container: { name: 'haicc-swarm-1-node-1-abc', image: 'haicc-node:x' } })), 'swarm-1/node-1', 'its replica made: the node changed, no node of its own')
-  t.alike(at('swarm-1/node-1').container, { name: 'haicc-swarm-1-node-1-abc', state: 'created', service: null }, 'the node\'s container: made')
-  s.apply(done(['local/host', 'swarm-1/node-1'], { started: 'container', container: 'haicc-swarm-1-node-1-abc', state: 'running' }))
-  s.apply(done(['local/host', 'swarm-1/node-2'], { started: 'container', container: 'haicc-swarm-1-node-2-abc', state: 'running', service: 'started' }))
-  t.is(at('swarm-1/node-2').container?.service, 'started', 'a container started, its replica\'s service said with it (its commission done): that state')
-  t.is(s.apply(done(['local/host', 'swarm-1/node-1', 'swarm-1/node-1/container'], { service: 'started', state: 'started' })), 'swarm-1/node-1', 'a service command executed in the replica: its node changed')
-  t.alike([at('swarm-1/node-1').service, at('swarm-1/node-1').container, s.snapshot().nodes.length], ['started', { name: 'haicc-swarm-1-node-1-abc', state: 'running', service: 'started' }, 4], 'the node: its own state, its container running with the replica\'s state; four nodes still')
-  t.is(s.apply(done(['local/host', 'swarm-1/node-1', 'swarm-1/node-1/container'], { deployed: 'x', mrepo: 'swarm-1/x' })), null, 'a deploy inside a replica: not shown')
-  s.apply(done(['local/host', 'swarm-1/node-1'], { stopped: 'container', container: 'haicc-swarm-1-node-1-abc', state: 'exited' }))
-  t.alike(at('swarm-1/node-1').container, { name: 'haicc-swarm-1-node-1-abc', state: 'exited', service: null }, 'stopped: exited, its replica\'s state not known any more')
-  s.apply(done(['local/host', 'swarm-1/node-1'], { replica: 'container', mrepo: 'swarm-1/node-1/container', container: 'haicc-swarm-1-node-1-abc', image: 'i', state: 'running' }))
-  t.is(at('swarm-1/node-1').container.state, 'running', 'a status asked: what it says')
-  s.apply(done(['local/host', 'swarm-1/node-1'], { removed: 'container', container: 'haicc-swarm-1-node-1-abc' }))
-  t.is(at('swarm-1/node-1').container, null, 'removed: no container')
+  t.alike(mreposOf(s.snapshot()), { version: 5, mrepos: [{ at: '.', depth: 0, package: null }, { at: 'host', depth: 1, package: 'haiccing/base-component-haicc' }, { at: 'host/swarms/swarm-1/peer-1', depth: 2, package: 'haiccing/base-component-haicc' }, { at: 'host/swarms/swarm-1/peer-2', depth: 2, package: 'haiccing/base-component-haicc' }] }, 'the mrepos as a command names them: each by its position from the root')
+  s.apply(done(['local/host', 'swarm-1/peer-1'], { service: 'started', state: 'started' }))
+  // its container: a swarm's peer is one node
+  t.is(s.apply(done(['local/host', 'swarm-1/peer-1'], { created: 'container', mrepo: 'swarm-1/peer-1/container', container: { name: 'haicc-swarm-1-peer-1-abc', image: 'haicc-peer:x' } })), 'swarm-1/peer-1', 'its replica made: the node changed, no node of its own')
+  t.alike(at('swarm-1/peer-1').container, { name: 'haicc-swarm-1-peer-1-abc', state: 'created', service: null }, 'the node\'s container: made')
+  s.apply(done(['local/host', 'swarm-1/peer-1'], { started: 'container', container: 'haicc-swarm-1-peer-1-abc', state: 'running' }))
+  s.apply(done(['local/host', 'swarm-1/peer-2'], { started: 'container', container: 'haicc-swarm-1-peer-2-abc', state: 'running', service: 'started' }))
+  t.is(at('swarm-1/peer-2').container?.service, 'started', 'a container started, its replica\'s service said with it (its commission done): that state')
+  t.is(s.apply(done(['local/host', 'swarm-1/peer-1', 'swarm-1/peer-1/container'], { service: 'started', state: 'started' })), 'swarm-1/peer-1', 'a service command executed in the replica: its node changed')
+  t.alike([at('swarm-1/peer-1').service, at('swarm-1/peer-1').container, s.snapshot().nodes.length], ['started', { name: 'haicc-swarm-1-peer-1-abc', state: 'running', service: 'started' }, 4], 'the node: its own state, its container running with the replica\'s state; four nodes still')
+  t.is(s.apply(done(['local/host', 'swarm-1/peer-1', 'swarm-1/peer-1/container'], { deployed: 'x', mrepo: 'swarm-1/x' })), null, 'a deploy inside a replica: not shown')
+  s.apply(done(['local/host', 'swarm-1/peer-1'], { stopped: 'container', container: 'haicc-swarm-1-peer-1-abc', state: 'exited' }))
+  t.alike(at('swarm-1/peer-1').container, { name: 'haicc-swarm-1-peer-1-abc', state: 'exited', service: null }, 'stopped: exited, its replica\'s state not known any more')
+  s.apply(done(['local/host', 'swarm-1/peer-1'], { replica: 'container', mrepo: 'swarm-1/peer-1/container', container: 'haicc-swarm-1-peer-1-abc', image: 'i', state: 'running' }))
+  t.is(at('swarm-1/peer-1').container.state, 'running', 'a status asked: what it says')
+  s.apply(done(['local/host', 'swarm-1/peer-1'], { removed: 'container', container: 'haicc-swarm-1-peer-1-abc' }))
+  t.is(at('swarm-1/peer-1').container, null, 'removed: no container')
   // what changes nothing
   t.is(s.apply(done(['local/host'], null, 'not now: service start (the service is started)')), null, 'a command that failed: nothing changed')
   t.is(s.apply(done(['local/elsewhere'], { service: 'started', state: 'started' })), null, 'executed in an mrepo it does not know: nothing')

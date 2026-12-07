@@ -13,21 +13,23 @@ const TREE = '040000'
 
 // First segments of layers, which start as orphans. execute and publish
 // branches are derived from another branch, not created as layers.
-// request, packages, runtime, inbox, outbox, help and protocols: the
-// mrepo's layers (help: the READMEs of its packages; protocols: the
-// configs of the protocols it offers); pending and capability go when the
-// code using them is rebuilt.
+// request, packages, runtime, info and protocols: the mrepo's layers
+// (info: the READMEs of its packages; protocols: the configs of the
+// protocols it offers); haicc: the management plane's (its boxes,
+// haicc/inbox and haicc/outbox); pending and capability go when the code
+// using them is rebuilt.
 // xpath: the XPath machinery's own layers (its log of physical queries).
-const LAYERS = ['main', 'request', 'packages', 'runtime', 'inbox', 'outbox', 'info', 'protocols', 'links', 'xpath', 'pending', 'overlay', 'data', 'capability']
+// avro: the mrepo's register of the types and variants it uses, a cache.
+const LAYERS = ['main', 'request', 'haicc', 'packages', 'runtime', 'info', 'protocols', 'links', 'xpath', 'avro', 'pending', 'overlay', 'data', 'capability']
 // Every reserved first segment: a branch name starts with one.
 const RESERVED = [...LAYERS, 'execute', 'publish']
 // Permanent: never deleted.
 const PERMANENT = ['main', 'pending/default']
 
 // A layer's name: its first segment is a layer's, with more segments after
-// it, except main, packages, runtime, inbox, outbox, info,
-// protocols and links, each a layer on its own.
-const SOLO = ['main', 'packages', 'runtime', 'inbox', 'outbox', 'info', 'protocols', 'links']
+// it, except main, packages, runtime, info, protocols, links and avro, each
+// a layer on its own.
+const SOLO = ['main', 'packages', 'runtime', 'info', 'protocols', 'links', 'avro']
 function layerName (name) {
   const first = name.split('/')[0]
   if (!LAYERS.includes(first) || (SOLO.includes(first) ? name !== first : name === first)) {

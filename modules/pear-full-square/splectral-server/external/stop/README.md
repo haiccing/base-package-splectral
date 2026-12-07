@@ -1,6 +1,6 @@
 # stop
 
-Ends Splectral's server, and waits until its process has ended.
+Ends SPLectral's server, and waits until its process has ended.
 
 ## Signature
 

@@ -12,7 +12,9 @@ folder, `<work>/mrepos/<unique URI>`.
 
 1. **Checked**: its position, its unique URI (never a prefix of
    another's), its place free.
-2. **Linked first**: its node, its shortcut and its link's record
+2. **Linked first**: its link at its mount point (its node, its
+   shortcut; the variant there naming `link`, by the runtime's internal
+   handler) and in the links layer's index (the helper, `relink`)
    written in this mrepo and committed: from then on the child is known
    here, while it is built.
 3. **Built at its place**, `<work>/mrepos/<unique URI>`: its packages
@@ -21,8 +23,9 @@ folder, `<work>/mrepos/<unique URI>`.
    haicc command reads them (`haicc/file`, `haicc scripts`).
 4. **Its runtime started**: its boot hook, then its commission, waited
    for.
-5. **Its link's record completed**: its runtime's process, its
-   commission, its service's state.
+5. **Its link completed** in the index: its runtime's process, its
+   commission, its service's state (each a new record of the index,
+   the helper reading what is committed).
 
 A step that fails undoes what was done: nothing of the child left, its
 link out again.
@@ -37,7 +40,7 @@ package: refused (`boot/redeploy` changes it).
 `deploy(exec, { uri, args })`: requested as `boot/deploy <name>
 <package>`. `uri` is the child's position as the form holds it,
 `["main", "<position>"]`: any position below `main`, `host` or
-`swarms/swarm-1/node-1`; the node above it there already (`crud/create`).
+`swarms/swarm-1/peer-1`; the node above it there already (`crud/create`).
 
 ## Arguments
 
@@ -46,16 +49,23 @@ package: refused (`boot/redeploy` changes it).
 
 ## Returns
 
-`{ deployed, mrepo, package, packages, layers, scripts, runtime: { pid }, commission, service }` (`scripts`: those placed, `<org>/<package>/<name>`, when any);
-`deployed` is the position as written at `main`; `mrepo` is the child's unique URI.
+What it did, said, the outcome first, a fact a line: `Deployed <position>
+as <unique URI>, from <package>.` (the position as written at `main`);
+`<n> packages placed.`; `Its runtime is running, pid <pid>.` (or `It has
+no runtime: none started.`); `Its commission is <state>.`; `Its service
+is <state>.`, as its commission left it. What is local about it (its
+packages, its layers, its scripts, its runtime's process): its link, in
+the links layer's index at its mount point (`main/<position>`). Deployed already, from
+the same package: `<position> is deployed already, as <unique URI>, from
+<package>: nothing done.`
 
 **Its commission**: the child's runtime, as it starts, runs its
-`commission` hook (`runtime/hooks/commission.haicc`, its package's), and
+`commission` hook (its package's, in its hooks record), and
 the deploy waits for it: what the package does once it is deployed, its
 components deployed (each deploy commissioning that one, the cascade),
 its service initialised and started, as the package says. The deploy
 answers when it is done, `commission: "done"` (`"none"`: no hook),
-and the state its service is left in, `service` (`"started"`; `null`:
+and the state its service is left in, `service` (its service state's latest record's, `"started"`; `null`:
 none). A
 line that fails fails the deploy, the line said: nothing of the child is
 left (what it deployed so far decommissioned, its runtime stopped, its
@@ -71,8 +81,8 @@ this host's, `<work>/containers/<unique URI>/`, mounted into it: this
 host's install copied in, its sources mounted read only at their own
 paths. It boots itself; the child is then deployed by the container's
 platform, its boot mrepo, at the same position and by the same unique
-URI. Here only its link: its node, its shortcut and its record, `how:
-container`, its `folder` the child's in the container's home: commands
+URI. Here only its link: its node, its shortcut and its link in the
+index, `how: container`, its `folder` the child's in the container's home: commands
 for it are forwarded as to any linked mrepo, through its inbox and
 outbox folders. Answers `{ deployed, mrepo, package, container: { name,
 image } }`.
@@ -83,13 +93,18 @@ What it writes in the parent, first (step 2):
 - `main/<name>/.shortcuts.json`: its shortcut, `[{ "mrepo", "link" }]`:
   which mrepo, and the link's own key: what is needed to show it, since
   `main` replicates.
-- `links/<key>.json`: the link's record in the links layer, by that
-  key: what is local to this machine about it: its URI, the position
-  that links to it (`at`), how it came about (`deployed`), where it is
-  (`folder`, from this mrepo's own folder), the package it was deployed
-  from, the packages placed, its layers, the scripts placed, its
-  runtime's process, its commission, its service's state (completed in
-  step 5).
+- `avro/variants/main/<name>.json`: the variant at its mount point,
+  `{ "type": "haiccing/base-package-runtime/link" }`, by the runtime's
+  internal handler (`exec.runtime.variant`): the `avro` layer is closed
+  to requests.
+- `links/<13 digits>.json`: a new record of the links layer's index
+  (`relink`, `mrepo-base-xpath`), its link at its mount point
+  (`mount`: `main/<name>`), its key the shortcut's: what is local to
+  this machine about it: its URI, the position that links to it
+  (`at`), how it came about (`deployed`), where it is (`folder`, from
+  this mrepo's own folder), the package it was deployed from, the
+  packages placed, its layers, the scripts placed, its runtime's
+  process, its commission, its service's state (completed in step 5).
 
 The link is the managing mrepo's, in forward visibility only. The
 install's registry, for its system administration, is the work
@@ -140,18 +155,19 @@ nothing of it inside this mrepo's folder.
 - The child's unique URI is a path, from the nearest node above it
   whose document says it is a namespace down to it. A swarm,
   `{"kind":"swarm"}`, names its namespace by its own name
-  (`swarms/swarm-1`, a swarm: `swarms/swarm-1/node-1` is
-  `swarm-1/node-1`); a `howtos` node, `{"kind":"howtos"}`, is the root
+  (`swarms/swarm-1`, a swarm: `swarms/swarm-1/peer-1` is
+  `swarm-1/peer-1`); a `howtos` node, `{"kind":"howtos"}`, is the root
   of one, the path below it the URI (`howtos`, one:
   `howtos/haiccing/base-package-crud/howto/query/boot` is
   `haiccing/base-package-crud/howto/query/boot`, a how-to's unique key
   and its mrepo's name). In the namespace of the mrepo that deploys it,
   when that is not `local` (a how-to's host deploying a swarm: its
-  nodes in the how-to's namespace). None above it: in its parent's
+  peers in the how-to's namespace). None above it: in its parent's
   namespace: what the boot mrepo deploys is `local/<name>`, what a
   how-to's boot deploys beside it. A position's meaning is its
   documents', not the protocol's. It is written into the child's own
-  runtime layer, `/runtime/mrepo.json`, where it has one.
+  runtime layer, where it has one: its identity topic's first record,
+  `/runtime/identity/<13 digits>.json`.
 - **The rule**: a unique URI is never a prefix of another's, as
   `swarm-1` is a prefix and no mrepo: no mrepo's folder inside
   another's, enforced at deploy.

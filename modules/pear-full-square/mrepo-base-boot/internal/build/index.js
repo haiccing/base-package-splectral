@@ -2,7 +2,7 @@
 import fs, { readdirSync, readFileSync, statSync, existsSync, mkdirSync, writeFileSync, copyFileSync } from 'bare-fs'
 import { join } from 'bare-path'
 import { p2pgitBackend, writer } from 'mycelium-git'
-import { gitdirOf, viewOf, SETTING } from 'mrepo-base-request'
+import { gitdirOf, viewOf, SETTING, inboxOf, outboxOf, INBOX_LAYER, OUTBOX_LAYER } from 'mrepo-base-request'
 
 const CONFIG = '.layer.json'
 const author = { name: 'mrepo-build', email: 'mrepo-build@localhost' }
@@ -40,12 +40,13 @@ export async function build ({ from, work = null, name = null, dir = null, time 
     for (const f of files(join(from, l))) await c.put(`/${f}`, readFileSync(join(from, l, f)))
     layers[l] = await c.commit(`Built ${l}`, at)
   }
-  // The boxes' working folders, their files as committed: the inbox (input
-  // through the filesystem), the outbox (output: there before any record,
-  // so a subscriber can watch it from the start).
-  for (const box of ['inbox', 'outbox']) {
+  // The boxes' working folders, their files as committed: the haicc
+  // plane's inbox (input through the filesystem: <dir>/haicc/inbox), its
+  // outbox (output: there before any record, so a subscriber can watch it
+  // from the start: <dir>/haicc/outbox).
+  for (const [box, of] of [[INBOX_LAYER, inboxOf], [OUTBOX_LAYER, outboxOf]]) {
     if (!layers[box]) continue
-    const folder = join(view, box)
+    const folder = of(view).folder
     mkdirSync(folder, { recursive: true })
     for (const f of files(join(from, box))) copyFileSync(join(from, box, f), join(folder, f))
   }

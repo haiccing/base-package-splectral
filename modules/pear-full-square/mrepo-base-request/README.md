@@ -3,57 +3,136 @@
 The mrepo request protocol: it takes requests in from the inbox and moves
 them through pending, execute and done.
 
-A request is a record. It is checked at the inbox against the mrepo's API
-and service state, queued in `request/pending/default`, moved one at a time
+The inbox and the outbox are the `haicc` plane's, `haicc/inbox` and
+`haicc/outbox`. A request arrives in a record. It is taken in at the inbox with no
+type checked and checked against the mrepo's API, queued in `request/pending/default`, moved one at a time
 into `request/execute`, then into `request/done`, and sent back through the
-outbox. The module also holds the records, the boxes, logging, following,
+outbox (`haicc/outbox`). The module also holds the records, the boxes, logging, following,
 and the mrepo's storage setting. The runtime runs it, one pass at a time.
 
 ## Links
 
 - [flags](flags/)
 - [lib](lib/)
-- [schemas](schemas/)
 - [test](test/)
 
 ## Design
 
 The mrepo request protocol, base variant: a repository's inbox taken in,
-each message (a record)
-validated against its API and its service state, placed in
+each record
+taken as it is written and validated against its API, placed in
 `request/pending/default`; the next request moved into `request/execute`; a
-completed one copied into `request/done` and answered. One pass at a time,
+returned one copied into `request/done` and answered. One pass at a time,
 over data states, run by the repository's runtime (`mrepo-base-runtime`).
 Also the records, the boxes and the local dispatcher, and the repository's
 setting.
 
-- **Records are an onion**: the core (the pre-filled form: its topic where
-  it is to arrive back, its value the request) in an envelope (its topic
-  the destination); each hand-over replaces the envelope; execution
-  completes the form (`output` or `error`); the completed form is sent back
-  into the outbox, in an envelope. Headers empty for now.
-- **A request's identity is its offset** (`lib/record.js`): the
+- **A record, a data container naming its content's type**
+  (`mycelium-topic-folder`'s `record`, a topic implemented on a folder:
+  `pathOf`, `next`, `latest`, `update`, imported from there, not
+  offered here): around a request, one level, `requestRecord(topic,
+  request, offset, key)` (`lib/record.js`), the request's type's URI in
+  one place (`REQUEST`); each hand-over a new record, its topic the new
+  place, around the same request. The runtime layer's topics, named
+  here: `IDENTITY` (`/runtime/identity`, `{ uri }`, the mrepo's own
+  unique URI, written at deploy by `identityRecord(uri, at)`, its offset
+  and timestamp both `at`), `SERVICE_STATE` (`/runtime/service-state`,
+  `{ state }`, where the mrepo has a service) and `HOOKS`
+  (`/runtime/hooks`, below); `runtimeData` reads the service state's
+  latest. The packages layer's, `MANIFEST` (`/packages/manifest`, a
+  `package-manifest`, `MANIFEST_TYPE`, appended by the boot's `place`):
+  `manifestOf(reader)`, its latest value, what every reader of it reads. Their types are the runtime package's
+  (`haiccing/base-package-runtime`, `types/`: `record`, `request`): the
+  record and the request are made here by code made for them, with no
+  schema at runtime; that they are their types' is checked at build
+  time, in the runtime package's `types` test, by compatibility
+  (`base-docs-avro`, "Build time and runtime apart").
+- **What a package's setup lays, one rule** (`lib/laid.js`, the deploy's
+  `lay` and `runtime/lay` alike): `isRuntimeConfig(path)`, what is laid
+  from the package that defines the mrepo only (`runtime/*`,
+  `avro/registry/*`, the links' index `links/*`; a layer's own
+  `.layer.json` not); `laidRecord(path, bytes)`, a record not yet in its
+  topic (a string `topic`, `offset` null, its value's type in its
+  headers), at any position; `laying(files, clock)`, the files as they
+  cross in, in path order: each laid record stamped with its offset by
+  the clock (a tick-like function) and written under it in its topic's
+  folder, the hook files one record of the hooks topic
+  (`hooksRecord`), the rest as they are (`base-docs-avro`, "`base`
+  runs on data change records").
+- **A request is self-contained** (`lib/request.js`): its `command`, the
+  line as typed; who asked and where its answer goes its own (`from`,
+  `to`, `reply`), whatever carries it; its `number`, given as it is
+  admitted; its `parent` (`{ mrepo, number }`), for a subrequest; its
+  `sent`, where the subrequest it sent went (`{ at, mrepo, folder,
+  offset }`); its `form`, the command as understood; its `processing`
+  (log, metrics, whether it waits and how it continues);
+  what is `returned`: `done` or `failed`, and a message, natural
+  language, the outcome first, a fact a line. A function a step, each
+  giving a new request: `asked`, `filled`, `understood`, `noted`,
+  `measured`, `returned`, `isReturned`; `unread`, what stands for
+  something that came in and is no request.
+- **An answer's attachments, a value and its wrapper**
+  (`lib/attachment.js`): the one place a value becomes the wrapper it is
+  kept and sent as, and back, on `mycelium-value`'s `avro` handler by
+  the types the mrepo holds. `wrapped(types, attachments)`, as an answer
+  is written: a value (`{ name, type, value }`) the wrapper, its content
+  the value's bytes by its type, base64; a pointer (`{ name, type, at }`)
+  kept; a wrapper already built passed on as it is; nothing of its form
+  checked (we fail on an inability to function, never on a check
+  inside); a value that cannot be written, or of a type not held: `not
+  attached: <name> (<type>)`, its cause why (as the library says it). `opened(types, attachments)`, as action code is handed an answer:
+  each wrapper its value; one of a type not held the wrapper as it is,
+  its `value` refused when asked for, said. `handed(types, returned)`:
+  what was returned, so. `needed(types, attachments)`: the types the
+  values attached need written and the mrepo does not hold, each once,
+  for the runtime to request of the schema registry first. Told apart by
+  their keys, never by content. A
+  script's lines (`runLines`) hand them so when given the types.
+- **A request's name is its offset** (`lib/record.js`): the
   milliseconds since the epoch when it arrived at the mrepo, a number,
-  never two the same there: on its record and every envelope around it
-  (`offset`), and its name in every layer, 13 digits (`nameOf`). One
-  mrepo's: a record from another (a child's response) gets its own
-  here, on its envelope, and keeps the other's on its core.
-- **The drop method** (`lib/boxes.js`): `drop(dir, uri, core)`, the one
-  way anyone drops a record into an mrepo's inbox: its offset given
+  never two the same there: on every record around it (`offset`), and
+  its name in every layer, 13 digits (`nameOf`); its identity
+  throughout, `{ mrepo, layer, offset }` (the mrepo it went to, the
+  plane's inbox it went into, the offset given there). One mrepo's: a
+  request from another (a subrequest's answer, pushed on this inbox)
+  gets its own here, on its record.
+- **A request's number** (`admit`, `numberOf`, `NEXT`): given as it is
+  admitted into pending, never two the same in the mrepo; it names the
+  request's execution branch and is the parent id a subrequest carries.
+  Kept by name (the human: "no need to scan ... if you put a placeholder
+  file in pending with the last or next number you can resolve it with
+  one read"; "not a document with the number within. A placeholder file
+  with encoded filename"): an empty file in `request/pending/default`,
+  `.next-<number>`, the next number; read by its name, one listing;
+  renamed to the next in the commit that queues the request (as the
+  pointer is written with it); none there yet (a fresh mrepo), the first
+  is 1, the placeholder made with the first admission. No scan, no
+  counter in memory: after a restart the numbers go on from it. A
+  request refused takes none; a continuation keeps its child's.
+- **The drop method** (`lib/boxes.js`): `drop(dir, request)`, the one
+  way anyone drops a request into an mrepo's inbox: its offset given
   under the inbox folder's lock (a streaming folder,
-  `mycelium-container-document`), stamped on the core and its envelope,
-  the file written: its offset back, the sender's confirmation.
-  `answered(dir, offset)` waits for its response in the outbox folder
+  `mycelium-topic-folder`), on the record around it, its topic the
+  plane's inbox (`/haicc/inbox`), the file written: its offset back, the
+  sender's confirmation.
+  `completed(dir, offset)` waits for its response in the outbox folder
   under the same offset. The mrepo's own requests take their offsets
   from the same lock (`offsetOf(ctx)`, the runtime's `ctx.offset`).
-- **The boxes are layers**, `inbox` and `outbox` (non-atomic): posting is a
+- **The boxes are layers**, the `haicc` plane's (the management plane),
+  `haicc/inbox` and `haicc/outbox` (non-atomic), their names once in
+  `lib/boxes.js`: the plane (`PLANE`), the layers (`INBOX_LAYER`,
+  `OUTBOX_LAYER`), their records' topics, the plane's positions
+  (`INBOX`, `/haicc/inbox`; `OUTBOX`, `/haicc/outbox`), their folders,
+  `<dir>/haicc/inbox/` and `<dir>/haicc/outbox/` (`inboxOf(dir)`,
+  `outboxOf(dir)`; `hasInbox(dir)`, whether there is one). Posting is a
   commit, `post(ctx, record)` (an input adding its commit: native git)
   or `post(ctx)` (the inbox folder's new records, the layer's working
   tree: what came after the layer's last); answers committed into
-  `outbox`, then written into the outbox folder (`outboxOf(dir)`);
-  nothing removed. An mrepo by its directory: `inboxOf(dir)`.
-- **Streaming layers** (`lib/layer.js`, `STREAMS`): the `inbox`, the
-  `outbox` and `request/done`, what only grows, keep a record in
+  `haicc/outbox`, then written into the outbox folder; nothing removed.
+  A record's topic is not checked as it is taken in: internal is
+  trusted (`base-docs-avro`, "Internal is trusted").
+- **Streaming layers** (`lib/layer.js`, `STREAMS`): `haicc/inbox`,
+  `haicc/outbox` and `request/done`, what only grows, keep a record in
   folders by its offset's digits (`/<layer>/17953/179531/<offset>.json`;
   the levels their `.layer.json`'s `structure`); pending and execute are
   flat, the same names. Declared, always: a layer streams because its
@@ -69,46 +148,43 @@ setting.
   (`mrepo-base-xpath`'s `query`, its result iterated): only the folders from the
   pointer's on are touched. An inbox that declares no structure is a
   folder, no inbox: said.
-- **A queue beside an mrepo** (`queueOf`, `keyed`): a component's side
-  boxes, records taken and removed, under a key of the exchange's own:
-  no stream.
-- **Logs and following**: `logger(detail)` (`log(level, event, data)`;
+- **A queue beside an mrepo** (`queueOf`, `keyed(topic, valueType,
+  value, key)`): a component's side boxes, records taken and removed,
+  under a key of the exchange's own: no stream.
+- **Logs and following**: `logger(detail)` (`log(level, event, line)`: an
+  entry the request type's, `time`, `level`, `event`, and what happened,
+  a line;
   `error` and `warn` always kept, of `info`, `verbose`, `debug` as much
-  as `detail` says, `info` by default; `level(to)` sets it from there on;
-  the entries into the completed form, `complete(core, result,
-  entries)`); `follow({ dir, name })` prints
+  as `detail` says, `info` by default; `level(to)` sets it from there on);
+  `follow({ dir, name })` prints
   each record as it arrives in an mrepo's request layers and its children's
   in view, one compact line a record, its topic the full path; `settled()`:
   every request done (none pending or executing in any of them).
-- **Typed records** (`lib/typed.js`, `schemas/request.json`): a record
-  as AVRO, the cascade (`mycelium-value-avro`): the record, its value
-  the form completed (`request`: what it asked, then its output or its
-  error, its log; the form's other fields in `more`), in that its
-  arguments and its output, single-object encoded, the action's own
-  schema when given and valid, else `json`; an envelope a level more.
-  `encodeRecord(reg, record, { args, output })`, `decodeRecord(reg,
-  bytes)`, back as JSON holds it; `logHandler(reg, opts)`, the value
-  handler for a topic of records, a node's log. The request layers, the
-  inbox and the outbox stay JSON.
-- **A request's form**: `{ protocol, action, uri, args }`, the arguments a
-  list, unnamed. A request may also be given as a command, as it is typed:
-  its parts in order, `<protocol>/<action> <URI> <argument>...`, an array
-  or a string (`{ command }`, or the value itself). It is interpreted on
-  its way into pending (`interpret(command, protocols, at)`, `formOf`):
-  the protocol alone takes its default action (its config's `default`).
-  The command stays in the form, beside what it was interpreted as.
-- **A continuation** (`lib/record.js`: `continuationOf`, `CEILING`,
-  `complete`): a completed form may hold, beside its output, a script
+- **A request's form**: `{ protocol, action, uri, args, flags }`, the
+  arguments a list of texts, unnamed, the flags a record, a field a flag. A request
+  is asked as a command line, as it is typed: `<protocol>/<action> <URI>
+  <argument>...`. Its line is read by the one parser (`words`, the
+  shell's way; `lineOf`, words written as a line, the way back) and
+  understood on its way into pending (`understood`: `read(words,
+  protocols, at)`, `interpret`): the protocol alone takes its default
+  action (its config's `default`). The line stays the request's
+  `command`, beside its form.
+- **A continuation** (`lib/record.js`: `continuationOf`, `CEILING`): a
+  request's processing may hold a script
   for who asked to go on with: `{ at, script }`, shell text calling
   `haicc`, at most 64 KiB, and the position it is run for.
 - **Flags** (`lib/flags.js`, the flags there are in `flags/`, a folder
   each): written after a command's URI, after
   `--flags`, space separated, a flag alone or `key=value`: that step's.
   The list runs to the end of the command, or to a `--` with its
-  arguments after it. In the form a map, `flags`, there only when one
-  was written or came with the request (a command sent on brings the
-  sender's flags that hold down a chain, `chained`: such a flag holds
-  until changed). After the URI of
+  arguments after it. In the form a record, `flags`, a field each flag there is, each its
+  own type (`typed`, `NONE`; the runtime package's `requestFlags`): one
+  that stands alone a boolean, false when not written; one that takes a
+  value a text, null when not written. Every function reads the map as
+  written and the record the same (`chained`: those that hold down a
+  chain; `carrying(words, flags, protocols)`: a command sent on, or run
+  inside another, with them written into its words, at the head of its
+  own list or in one of its own after its URI). After the URI of
   an action that passes its words on (its config: `command: true`) the
   list is that step's and the next command starts after the `--` that
   closes it. A list is closed by `--` or by the end of the command,
@@ -125,62 +201,99 @@ setting.
   its flag does not take (a tail flag with no text), a rewrite on a
   command that is not the last or whose protocol is not here, more than
   one rewrite: nothing of the command is run; at the door
-  the request completes, not failed, its output `{ run: false, command,
-  why }` (`notRun`), each reason a warning in its log. **A rewrite**
+  the request is returned `failed`, `Not run: its flags.`, then each
+  reason a line, each a warning in its log too. **A rewrite**
   (`help`, `feedback`): the command it is on becomes another request
-  before the door, which checks the rewritten one (`rewritten` in the
-  form says which flag): `help` makes it `help/annotate`, `feedback`
+  before the door, which checks the rewritten one (its line as typed
+  still its `command`): `help` makes it `help/annotate`, `feedback`
   `haici/feedback`, at the same URI.
 - **A request's URI is relative**: no leading slash, as written where
   its writer stands. `.` is the position itself, and so is none given;
-  `./x` is `x`. From outside the writer stands at `main` (`MAIN`), so the
-  outside reaches `main` only; the mrepo's own requests, a hook, stand at
-  its root and name the layer first. A leading slash is refused.
-- **Inside, a URI is an array of segments**: in the form, the prefix
-  where the writer stands, then the URI as written. From outside
-  (`OUTSIDE`) that is the prefix `main` and one segment: `host` is
-  `["main", "host"]`, no URI `["main", "."]`; a command executed at a
-  position in `main` (`haicc`'s `goto`) stands there, the position a
-  segment between: `["main", "swarms/swarm-1", "."]`. The mrepo's own (`OWN`)
-  have no prefix: `["."]`, `["runtime/hooks"]`. Outside, a URI is one
-  segment, as it is written: a form given filled in carries it so. The
-  URI functions are `mycelium-uri`'s, offered here too: `relative`,
-  `segmented`, `joined`, `positionOf`, `slashed`.
-- **One way into pending** (`admit(ctx, core, { origin })`): the inbox's
-  records and internal requests (`internal(ctx, form)`, the mrepo's own)
-  pass the same handler, validated by where they come from; refused, the
-  form completed with the error in `request/done`. No mark: a request is
+  `./x` is `x`. A leading slash is refused.
+- **Inside, a URI is a chain of parts, one pattern for every request**
+  (the human, 2026-11-26: "to avoid having to parse repeatedly"; "it
+  always starts with the mrepo layer to begin with. That is then follow
+  by URI local root positions, ending in a relative end URI"; "use one
+  path"): the layer first, then the local root positions gone through,
+  then the URI as written, the last; kept apart, so no boundary is
+  parsed again. A request stands at `main` (`STANDING`) unless a
+  position or a flag says another: `host` is `["main", "host"]`, no URI
+  `["main", "."]`; a command executed at a position in `main`
+  (`haicc`'s `goto`) stands there: `["main", "swarms/swarm-1", "."]`;
+  another layer by its flag: `["runtime", "hooks"]`. What led to this
+  mrepo is not in it: forward visibility only. The mrepo's own requests
+  (a hook's line) are written the same way; they differ in what they
+  are allowed (any layer, not asked whether a protocol is active), not
+  in their URI. Read as one URI, for a query: its parts joined
+  (`joined`). The URI functions are `mycelium-uri`'s, offered here too:
+  `relative`, `segmented`, `joined`, `positionOf`, `slashed`.
+- **No type checked at the inbox** (`base-docs-avro`, "Internal is
+  trusted"): every writer into it is trusted, writing by the types, so
+  a record is taken in as it is written; nothing is checked by a type
+  where it is read, and no type is needed to take it in. What cannot be
+  taken in at all, a record that does not read (`not a record: <why>`)
+  or one that holds no request (`not a record around a request: no
+  value in it`), is refused: returned failed as what stands for it
+  (`unread`), the error inside, in `request/done` (`base-docs-hdlc`,
+  "Single concern": an exception path never holds the work up).
+- **One way into pending** (`admit(ctx, request, { origin })`): the
+  inbox's requests and internal ones (`internal(ctx, command)`, the
+  mrepo's own, a line or its words) pass the same handler, validated by
+  where they come from; refused, the request returned `failed` in
+  `request/done` (`refusal`: `Refused, nothing run.`, then why, a fact
+  a line) and sent back where it names (`reply`). No mark: a request is
   internal when the inbox has no record of it (`isInternal(ctx, name)`).
   `ctx.intake === false`: the inbox not taken in yet.
 - **A request begins on its own branch** (`begin`, `principals`,
   `requestBranch`): from pending straight onto
-  `execute/<offset>/request/execute`, its principal; never into
-  `request/execute` itself, which only receives completed requests by
-  merge, on their way to done. One at a time: the next begins when no
-  branch is being processed.
-- **Waiting principals**: a branch not being processed has one, which says
-  which child it waits for. The child's response is collected from its
-  outbox folder into pending (the mrepo's own) and, at the front of the
-  queue, added to that branch as a record of its own. Merged in with its
-  principal, it goes to `request/done` and is not sent on. A response
-  nobody waits for goes to `request/done`. `settled()` counts any request
-  branch as not done.
+  `execute/<number>/request/execute`, its principal, under its name;
+  never into `request/execute` itself, which only receives returned
+  requests by merge, on their way to done. One at a time: the next
+  begins when no branch is being processed.
+- **Waiting principals and their continuations** (`principals`,
+  `continues`): a branch not being processed has one, which waits
+  (`processing.waiting`, `{ resume }`). Its subrequest's answer comes
+  back as its continuation: a completed request whose `parent` is this
+  mrepo and the principal's number. A command sent on: the child's
+  completed request is picked up from the linked mrepo's outbox and
+  pushed on this mrepo's inbox by the runtime (`mrepo-base-runtime`, the
+  way back); the intake admits it as its parent's continuation, queued,
+  the pointer moved with it, no type checked, as any record from the
+  inbox, and not checked by an API, not numbered. A job's: its
+  output queued into pending by the runtime as the job's promise ends
+  (`mrepo-base-execute`'s `park`), under the offset it reserved, its key
+  that offset. That queue (`ctx.responses`, in the runtime's memory) is
+  admitted by one function, `drain(ctx)`, beside `admit`, which the
+  runtime's pass calls: an output comes off the queue only once it is
+  admitted; `admit` failing, it and those after it stay queued for the
+  next call. Either way, at the front of the queue, it is added to its
+  parent's branch, found by `parent.number`, as a record of its own;
+  `principals` finds it there by `parent.number`. Merged in with its
+  parent, it goes to `request/done` and is not sent back. A second, or
+  one whose parent no longer waits, goes to `request/done`, a stray; so
+  does a completed request at the inbox whose parent is not here.
+  `settled()` counts any request branch as not done.
 - **What is missing is said** (`missing(cfg, uri, args)`): an action's
   config names what it needs, a target (`target`: the URI as written, its
   last segment, is not `.`, the mrepo itself) and its arguments (`args`, by name, `?` optional). One not
   given: `missing argument: <name>`, with or without a service, before
   the URI is looked at.
 - **Checked** (`check`): its URI canonical; from outside, against the
-  protocols the runtime loaded (`ctx.protocols`): the protocol loaded, the
-  action configured, the URI one its config names (`matches`); and, as it
-  executes, the protocol active (its file in the `protocols` layer:
-  `runtimeData` reads the active set) and an action that names its states
-  in one of them. Nothing is active by default. An internal request is not
-  asked whether its protocol is active.
-- **Hooks** (`hookOf(reader, transition)`, `hookAt`, `TRANSITIONS`,
-  `lib/hooks.js`): the commands of a status transition, a file a
-  transition, `/runtime/hooks/<transition>.haicc`, its lines simple
-  commands run as the mrepo's own requests. The runtime fires `boot` as
+  protocols the runtime loaded (`ctx.protocols`): the protocol loaded
+  (one that is not, said with those that are), the action configured,
+  the URI one its config names (`matches`); and, as it executes, an
+  action that names its states in one of them. Nothing of activation:
+  every protocol loaded can be requested, no gate for now
+  (`base-docs-package`, `mrepo/protocols`, "Gate").
+- **Hooks** (`hookOf(reader, transition)`, `hookFileOf`, `hooksRecord`,
+  `HOOKS`, `TRANSITIONS`, `lib/hooks.js`): the commands of a status
+  transition, one record of the runtime layer's hooks topic
+  (`/runtime/hooks`), its value the document of the mrepo's hooks by
+  transition (`hooks`, the runtime package's type, each a
+  `hook/script`, `{ text }`), made as it is laid from the defining
+  package's `runtime/hooks/<transition>.haicc` files; `hookOf` reads
+  the latest (a tombstone: none); its lines simple commands run as the
+  mrepo's own requests. The runtime fires `boot` as
   it starts, then `commission` (once: the runtime starts at a deploy
   only, the deploy waiting for it), and `decommission` when a teardown
   asks, before it is stopped; the service fires `initialise`, `start`,
@@ -197,4 +310,4 @@ setting.
 
 ## Tests
 
-- `brittle-bare test/*.test.js` (Bare installed): the inbox on p2p-git and native git, a command interpreted, the check of a request (activation, state, internal), hooks and a script's lines, flags, the log, a record; each test by its name in [test/](test/).
+- `brittle-bare test/*.test.js` (Bare installed): the inbox on p2p-git and native git, the pass (a request taken in, refused, the mrepo's own, its number kept by name and going on after a restart, a subrequest's answer back through the inbox as its parent's continuation, the jobs' outputs drained), a request's steps, a command interpreted, the check of a request (state, internal), hooks and a script's lines, what a setup lays, flags, the log, a record; each test by its name in [test/](test/).

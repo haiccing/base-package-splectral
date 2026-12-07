@@ -28,7 +28,7 @@ are checked here, without an mrepo.
 
 ## Not here
 
-The Splectral mrepo deployed and running: its hooks fired by the
+The SPLectral mrepo deployed and running: its hooks fired by the
 service, its server started from its bundle in the mrepo's packages,
 the commands of a real install on its page; a component installed and
 its page served. Those are the `haicc` command's end to end tests

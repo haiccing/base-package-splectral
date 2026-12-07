@@ -21,7 +21,9 @@
 //                           line: { op: 'status' }, { op: 'stop' }); the
 //                           protocols fired in turn, a pass, when something
 //                           arrives (the inbox folder and the outbox folders
-//                           of linked mrepos a request waits for, watched),
+//                           of linked mrepos a request waits for, watched:
+//                           a subrequest's answer there picked up and pushed
+//                           on its inbox, the way back),
 //                           at once after a pass that moved something, and
 //                           after a slow look (idle), over their
 //                           data states: on the p2p host the inbox folder's
@@ -49,7 +51,7 @@
 import process from 'bare-process'
 import Pipe from 'bare-pipe'
 import { spawnSync } from 'bare-subprocess'
-import fs, { existsSync, rmSync, writeFileSync } from 'bare-fs'
+import fs, { existsSync, rmSync, readFileSync, writeFileSync } from 'bare-fs'
 import { join, dirname, basename } from 'bare-path'
 import os from 'bare-os'
 import crypto from 'bare-crypto'
@@ -57,14 +59,18 @@ import { openStore } from 'p2p-store'
 import { mrepos } from 'p2p-mrepo'
 import { openRepo, writer } from 'mycelium-git'
 import { nativeBackend, p2pgitBackend } from 'mycelium-git'
-import { INBOX, OUTBOX, MREPOS, inboxFolder, inboxOf, post, viewOf, gitdirOf, setting, request, principals, layer, internal, hookOf, parse, runLines, DONE, OUTSIDE, nameOf, tick, drop, wrap, checkpoint } from 'mrepo-base-request'
+import { INBOX, OUTBOX, INBOX_LAYER, OUTBOX_LAYER, MREPOS, inboxFolder, inboxOf, outboxOf, post, viewOf, gitdirOf, setting, request, principals, continues, layer, internal, drain, hookOf, parse, runLines, PENDING, DONE, drop, requestRecord, IDENTITY, manifestOf, checkpoint } from 'mrepo-base-request'
+import { nameOf, tick, latest } from 'mycelium-topic-folder'
 import { execute, failed, XPATH_LOG } from 'mrepo-base-execute'
-import { IDENTITY } from 'mrepo-base-xpath'
 export { run as runtimeRun } from './external/run/index.js'
 export { lay as runtimeLay } from './external/lay/index.js'
 export { start as runtimeStart } from './external/start/index.js'
 export { stop as runtimeStop } from './external/stop/index.js'
 export { programAt, stateOf as programState, launch as launchProgram, end as endProgram } from './internal/program/index.js'
+import { typesOf, HELD, HELD_TYPE } from './internal/types/index.js'
+import { requestTypes, schemaRead, TYPE_TIMEOUT, LINK, SCHEMA } from './internal/request-type/index.js'
+import { variant, VARIANTS } from './internal/variant/index.js'
+export { typesOf, HELD, HELD_TYPE, requestTypes, schemaRead, TYPE_TIMEOUT, LINK, SCHEMA, variant, VARIANTS }
 import { pathToFileURL } from 'bare-url'
 import pkg from './package.json' with { type: 'json' }
 
@@ -73,11 +79,16 @@ const STALL = 60000
 
 // How many passes the xpath layer's log may wait for its checkpoint while the runtime is busy.
 export const CHECKPOINT = 100
-export { INBOX, OUTBOX, inboxFolder, viewOf, gitdirOf, setting }
+export { INBOX, OUTBOX, INBOX_LAYER, OUTBOX_LAYER, inboxFolder, viewOf, gitdirOf, setting }
 
 export const version = { name: pkg.name, version: pkg.version }
 export const HOST = 'host'
 export const SOCKET = 'runtime.sock'
+// Why a runtime bailed out as it started (its boot hook failed): a file in
+// the mrepo's folder, its text the reason; gone at the next start.
+export const FAILED = 'runtime.failed'
+// catch: no such file: it did not bail out
+export const whyFailed = ({ repo }) => { try { return readFileSync(join(repo, FAILED), 'utf8').trim() || null } catch { return null } }
 export const bundleOf = work => join(viewOf(work, setting(work).name), 'packages', 'haiccing', 'base-package-mrepo.bundle')
 
 // An mrepo's socket: <dir>/runtime.sock, when the path fits a Unix socket's
@@ -132,12 +143,14 @@ export async function open (at) {
 const socketOf = at => whereOf(at).socket
 
 // The actions the mrepo's linked packages offer (their protocol entry), by
-// protocol: from its packages layer's list, each bundle in its packages/.
+// protocol: from its packages manifest's latest (each package's name and
+// entries), each bundle in its packages/.
 export async function protocolsOf (repo, folder, skip = null) {
-  const listed = await repo.read('/packages/manifest.json').then(b => JSON.parse(b.toString()).packages || {}, () => ({}))
+  // catch: no packages layer: none listed
+  const listed = (await manifestOf(repo).catch(() => null))?.packages ?? []
   const actions = {}
   const protocols = {}
-  for (const [pkg, p] of Object.entries(listed)) {
+  for (const { name: pkg, ...p } of listed) {
     if (!(p.entries || []).includes('protocol') || pkg === skip) continue
     const bundle = join(folder, `${pkg}.bundle`)
     if (!existsSync(bundle)) throw new Error(`a linked package missing: ${bundle}`)
@@ -160,33 +173,57 @@ export async function run ({ work: w, repo: given = null, every = 200, idle = 20
   // No log of its own: what happens to a request is in its document and the
   // commits that moved it.
   const ctx = { work, dir, name: repo.name, backend: repo.backend, repo: openRepo(repo.backend), writer: writer(repo.backend), seen: {} }
-  // Its unique URI (<swarm>/<node>, a path), from its runtime layer; its name where
-  // it has none: how it is addressed (its inbox's topic, its requests').
-  ctx.uri = await ctx.repo.read(IDENTITY).then(b => JSON.parse(b.toString()).uri, () => null) ?? repo.name
-  // A record into its own inbox, as its storage takes one: the inbox layer
+  // Its unique URI (<swarm>/<peer>, a path), its identity topic's latest record
+  // (/runtime/identity, written at deploy); its name where
+  // it has none: how it is addressed (its requests', a reply to its plane
+  // outbox: /<uri>/haicc/outbox; its boxes' topics are the plane's
+  // positions, /haicc/inbox and /haicc/outbox).
+  ctx.uri = (await latest(ctx.repo, IDENTITY))?.value?.uri ?? repo.name
+  // The types its own mrepo holds, in its avro layer, read once, now: for
+  // what its code does not know, a value whose type its data names (an
+  // attachment's content). None laid in: what the code knows it reads and
+  // writes by code made for it (base-docs-avro, "Build time and runtime
+  // apart").
+  ctx.types = await typesOf(ctx.repo)
+  // A type it needs and does not hold, requested of the schema registry
+  // through its link (internal/request-type): ctx.types read again after.
+  ctx.requestTypes = uris => requestTypes(ctx, uris)
+  // The variant at a position (a link's mount point: a deploy's), written
+  // into its avro layer by this internal handler, the avro layer closed to
+  // requests; type null: removed.
+  ctx.variant = (position, type) => variant(ctx, position, type)
+  // A request into its own inbox, as its storage takes one: the inbox layer
   // straight on git, the inbox folder otherwise (taken in from there).
   // A line of a hook or a script, as the mrepo's own: queued here, placed by
   // the runtime's next pass as an internal request (standing at main, as a
-  // line is written), its completed form waited for in request/done.
+  // line is written), the request returned waited for in request/done.
   ctx.queued = []
   // Its clock: the offsets of what arrives, its own requests' too: its
   // inbox folder's (the one every sender takes); on git alone, its own.
   ctx.offset = repo.storage === 'git' ? () => tick() : () => inboxOf(dir ?? viewOf(work, repo.name)).reserve()
-  ctx.own = parts => new Promise((resolve, reject) => {
+  ctx.own = line => new Promise((resolve, reject) => {
     const name = nameOf(ctx.offset())
-    ctx.queued.push({ name, parts })
+    ctx.queued.push({ name, line })
     wake()
     // catch: not in done yet: looked at again
-    const look = () => layer(ctx, DONE).read(name).then(done => resolve(done.value.value), () => setTimeout(look, 30))
+    const look = () => layer(ctx, DONE).read(name).then(done => resolve(done.value), () => setTimeout(look, 30))
     setTimeout(look, 30)
   })
-  // a request's completed form, from its outbox layer: null until it is there
+  // A job's output (mrepo-base-execute's park), a request returned, handed
+  // over as the job's promise ends: queued here, admitted at the next pass
+  // into pending as the mrepo's own (admit, origin internal), under the
+  // offset the job reserved (key: that offset), the one writer kept one;
+  // taken off the queue only once admitted (mrepo-base-request's drain).
+  // In memory only: a stop admits nothing queued.
+  ctx.responses = []
+  ctx.respond = (returned, key) => { ctx.responses.push({ returned, key }); wake() }
+  // a request returned, from its outbox layer: null until it is there
   // catch: not in the outbox yet: none
-  ctx.answer = offset => layer(ctx, 'outbox').read(nameOf(offset)).then(out => out.value.value, () => null)
-  // (a core record, no offset yet: given as it arrives; -> its offset)
-  ctx.submit = async core => {
+  ctx.completedBy = offset => layer(ctx, OUTBOX_LAYER).read(nameOf(offset)).then(out => out.value, () => null)
+  // (a request, no offset yet: given as it arrives; -> its offset)
+  ctx.submit = async asked => {
     let offset
-    if (repo.storage === 'git') { offset = ctx.offset(); await post(ctx, wrap(`/${ctx.uri}/inbox`, { ...core, offset })) } else offset = drop(dir ?? viewOf(work, repo.name), ctx.uri, core)
+    if (repo.storage === 'git') { offset = ctx.offset(); await post(ctx, requestRecord(INBOX, asked, offset)) } else offset = drop(dir ?? viewOf(work, repo.name), asked)
     wake()
     return offset
   }
@@ -208,7 +245,7 @@ export async function run ({ work: w, repo: given = null, every = 200, idle = 20
   // in (intake 'internal', tagged by the trigger), the rest wait in the
   // inbox until the boot is done. Otherwise the runtime names no protocol:
   // what is activated, extracted or made ready at boot is the hook's.
-  const starting = [(await internal(ctx, { command: ['protocol/activate', '.', 'protocol'] })).name]
+  const starting = [(await internal(ctx, 'protocol/activate . protocol')).name]
   const boot = await hookOf(ctx.repo, 'boot')
   // Its commission: what the mrepo does once deployed, after its boot: its
   // components deployed (each commissioned by its own), its service
@@ -239,7 +276,11 @@ export async function run ({ work: w, repo: given = null, every = 200, idle = 20
     } catch (err) { return { ok: false, error: `decommission: ${err.message}` } }
   }
   ctx.intake = false
-  const status = () => ({ ok: true, pid: process.pid, started, repository: { name: repo.name, uri: ctx.uri, storage: repo.storage, id: repo.id, key: repo.key }, commission: { state: ctx.commission.state, ...(ctx.commission.error ? { error: ctx.commission.error } : {}) }, version })
+  // its boot hook: none, pending, running, done; failed: the runtime bails out
+  ctx.boot = { state: 'pending' }
+  const here = dir ?? viewOf(work, repo.name)
+  rmSync(join(here, FAILED), { force: true })
+  const status = () => ({ ok: true, pid: process.pid, started, boot: { ...ctx.boot }, repository: { name: repo.name, uri: ctx.uri, storage: repo.storage, id: repo.id, key: repo.key }, commission: { state: ctx.commission.state, ...(ctx.commission.error ? { error: ctx.commission.error } : {}) }, version })
   let stopping = null
   let stopped = false
   let server = null
@@ -317,11 +358,32 @@ export async function run ({ work: w, repo: given = null, every = 200, idle = 20
     }
     return { all: folders.every(f => watched.has(f)), added }
   }
-  const inbox = repo.storage !== 'git' ? join(dir ?? viewOf(work, repo.name), 'inbox') : null
+  const inbox = repo.storage !== 'git' ? inboxOf(dir ?? viewOf(work, repo.name)).folder : null
   const heads = async () => (await repo.backend.listBranches()).map(([b, c]) => `${b} ${c}`).sort().join('\n')
   let booting = false
   // (passes since the xpath layer's log was last committed)
   let sinceCheckpoint = 0
+  // The way back: for each parent waiting here on a subrequest sent on (its
+  // sent: the linked mrepo's folder, the confirmation), the linked mrepo's
+  // outbox looked at by the confirmation; the completed request there whose
+  // parent is that parent pushed on this mrepo's inbox (the one plane,
+  // PLANE), as any request is (ctx.submit); the intake admits it as the
+  // parent's continuation. Pushed once: not for a parent with its
+  // continuation in pending or on its branch already.
+  const back = async () => {
+    const waiting = (await principals(ctx)).filter(p => p.waiting && !p.continuation && p.request.sent?.folder)
+    if (!waiting.length) return
+    const pending = layer(ctx, PENDING)
+    const queued = []
+    for (const n of await pending.list()) { const r = await pending.read(n); if (continues(ctx, r.value)) queued.push(r.value.parent.number) }
+    for (const p of waiting) {
+      const { folder, offset } = p.request.sent
+      const out = outboxOf(join(here, folder))
+      if (queued.includes(p.number) || !out.has(offset)) continue
+      const child = out.read(offset).value
+      if (continues(ctx, child, p.number)) await ctx.submit(child)
+    }
+  }
   async function pass () {
     timer = null
     due = Infinity
@@ -333,23 +395,43 @@ export async function run ({ work: w, repo: given = null, every = 200, idle = 20
     try {
       stage = 'heads'
       const before = await heads()
+      // the way back, while the intake is open: before the inbox is
+      // committed and taken in, so a push and its admission are one pass
+      stage = 'back'
+      if (ctx.intake) await back()
       stage = 'post'
       if (repo.storage !== 'git') await post(ctx)
       stage = 'intake'
       // operational once its own requests are done: the inbox taken in
       // catch: not in done yet: its own requests still going, not operational yet
       if (ctx.intake === false && !booting && (await Promise.all(starting.map(n => layer(ctx, DONE).read(n).then(() => true, () => false)))).every(Boolean)) {
-        if (boot === null) { ctx.intake = true; commissioning() } else {
+        if (boot === null) { ctx.boot = { state: 'none' }; ctx.intake = true; commissioning() } else {
           booting = true
-          // the boot hook's lines, each its own request; whatever came of
-          // them, the inbox open after
-          // catch: a line that failed is in its own record; the boot goes on
-          Promise.resolve().then(() => runLines({ dir: dir ?? viewOf(work, repo.name), uri: ctx.uri, own: ctx.own }, parse(boot), '.')).catch(() => null).then(() => { ctx.intake = true; commissioning(); wake() })
+          ctx.boot = { state: 'running' }
+          // the boot hook's lines, each its own request; done, the inbox
+          // open after. A line that fails: the runtime bails out (the human,
+          // 2026-11-27: "bail out with failure, stop runtime"): nothing
+          // taken in, why said in a file beside its repository
+          // (runtime.failed) and in its status while it lasts, then stopped,
+          // its exit code 1.
+          Promise.resolve().then(() => runLines({ dir: here, uri: ctx.uri, own: ctx.own }, parse(boot), '.')).then(
+            () => { ctx.boot = { state: 'done' }; ctx.intake = true; commissioning(); wake() },
+            err => {
+              ctx.boot = { state: 'failed', error: err.message }
+              writeFileSync(join(here, FAILED), `${err.message}\n`)
+              process.exitCode = 1
+              stop('its boot hook failed')
+            })
         }
       }
       // the lines queued as the mrepo's own: placed now, between passes
       stage = 'own'
-      for (const q of ctx.queued.splice(0)) await internal(ctx, { command: q.parts }, q.name, { at: OUTSIDE })
+      for (const q of ctx.queued.splice(0)) await internal(ctx, q.line, q.name)
+      // the jobs' outputs handed over: each admitted under its parent, by
+      // the request protocol's drain (the one: off the queue only once
+      // admitted; one that fails stays queued, with those after it)
+      stage = 'responses'
+      await drain(ctx)
       stage = 'request'
       await request(ctx)
       stage = 'execute'
@@ -367,9 +449,11 @@ export async function run ({ work: w, repo: given = null, every = 200, idle = 20
       if ((await heads()) !== before || !ctx.intake) next = ctx.intake ? 0 : Math.min(every, 20)
       else if (inbox) {
         // nothing moved: wait for what arrives: the inbox, and the answers
-        // the requests waiting here wait for
+        // the requests waiting here wait for in a linked mrepo's outbox (by
+        // their sent: its folder; a job's output is handed over,
+        // ctx.respond: no folder): the listening of the way back
         stage = 'waiting'
-        const waiting = dir ? (await principals(ctx)).filter(p => p.waits && !p.response && p.core.value?.remote?.folder).map(p => join(dir, p.core.value.remote.folder, 'outbox')) : []
+        const waiting = dir ? (await principals(ctx)).filter(p => p.waiting && !p.continuation && p.request.sent?.folder).map(p => outboxOf(join(dir, p.request.sent.folder)).folder) : []
         const { all, added } = watch([inbox, ...new Set(waiting)])
         next = added ? 0 : all ? idle : every
       }
@@ -432,9 +516,26 @@ export function ask ({ work, repo = null, op, timeout = 5000 }) {
 export async function commissioned ({ work, repo = null, wait = 30 * 60 * 1000 }) {
   for (const end = Date.now() + wait; ;) {
     const s = await ask({ work, repo, op: 'status', timeout: 2000 })
-    if (!s) return null
+    // gone: bailed out at its boot hook (why, in its folder), or just gone
+    if (!s) { const why = repo ? whyFailed({ repo }) : null; return why ? { state: 'failed', error: `its boot hook failed: ${why}` } : null }
+    if (s.boot?.state === 'failed') return { state: 'failed', error: `its boot hook failed: ${s.boot.error}` }
     const c = s.commission ?? { state: 'none' }
     if (c.state !== 'pending' && c.state !== 'running') return c
+    if (Date.now() >= end) return { state: 'failed', error: `not done in ${Math.round(wait / 1000)} s` }
+    await new Promise(resolve => setTimeout(resolve, 200))
+  }
+}
+
+// booted({ repo }): an mrepo's boot hook waited for, as its status says it:
+// until it is done (or it has none), or its runtime bailed out. What puts
+// an mrepo in place waits on it. -> { state: none | done | failed, error }
+export async function booted ({ work = null, repo = null, wait = 30 * 60 * 1000 }) {
+  for (const end = Date.now() + wait; ;) {
+    const s = await ask({ work, repo, op: 'status', timeout: 2000 })
+    if (!s) return { state: 'failed', error: whyFailed({ repo: repo ?? whereOf({ work }).dir }) ?? 'its runtime is gone' }
+    const b = s.boot ?? { state: 'none' }
+    if (b.state === 'failed') return b
+    if (b.state === 'done' || b.state === 'none') return b
     if (Date.now() >= end) return { state: 'failed', error: `not done in ${Math.round(wait / 1000)} s` }
     await new Promise(resolve => setTimeout(resolve, 200))
   }

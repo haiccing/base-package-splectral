@@ -2,17 +2,19 @@
 // record, <name>.json, its name its offset (13 digits). Read from the
 // repository as it stands; each write one commit, by the store's single
 // writer (the runtime).
-// A streaming layer (one whose config says so; the inbox, the outbox and
-// request/done where none says: what only grows) keeps its records in buckets, as a streaming folder does
-// (mycelium-container-document): /<layer>/17953/179531/<name>.json, the
+// A streaming layer (one whose config says so; the haicc plane's inbox and
+// outbox and request/done where none says: what only grows) keeps its records in buckets, as a streaming folder does
+// (mycelium-topic-folder): /<layer>/17953/179531/<name>.json, the
 // levels its config's (`structure`: its type `offset-files`, its `levels`,
 // [5, 6] by default); a record is named by
 // its offset alone. The others (pending, execute: a handful of records) are
 // flat, the same names.
-import * as json from 'mycelium-value-json'
-import { placeOf, isOffset, BUCKETS } from 'mycelium-container-document'
+import { json } from 'mycelium-value'
+import { placeOf, isOffset, BUCKETS } from 'mycelium-topic-folder'
 
-export const STREAMS = ['inbox', 'outbox', 'request/done']
+// (the boxes' layers: lib/boxes.js's INBOX_LAYER, OUTBOX_LAYER, written out
+// here: boxes.js imports this file, so this one cannot import its names)
+export const STREAMS = ['haicc/inbox', 'haicc/outbox', 'request/done']
 // A streaming layer's config, as the runtime writes it where it makes the
 // layer itself: its structure declared; null for a layer that is none.
 export const declarationOf = branch => (STREAMS.includes(branch)

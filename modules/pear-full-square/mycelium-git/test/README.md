@@ -63,7 +63,7 @@ The contract suite (`contract.js`) on isomorphic-git.
 
 ## `mixed.test.js`
 
-- isLocal: the request layers, the boxes and the execution branches on disk, the rest atomic
+- isLocal: the request layers, the haicc plane and its boxes and the execution branches on disk, the rest atomic
 - mixed: each branch in its store; an atomic branch complete in its own store; merges across
 
 ## `native.test.js`

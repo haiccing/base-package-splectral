@@ -81,7 +81,7 @@ export async function install (exec, { uri, args: [component] = [] }) {
   // request waits for it (resumed then, above).
   const path = `${SIDE}/packages/${component}`
   exec.log('verbose', 'placed', { at, component, packages: list.length })
-  return exec.wait(() => runLines({ dir, uri: exec.runtime.uri, submit: exec.runtime.submit, answer: exec.runtime.answer }, [{ n: 1, line: `runtime/lay . ${path}`, words: words(`runtime/lay . ${path}`) }], at))
+  return exec.wait(() => runLines({ dir, uri: exec.runtime.uri, submit: exec.runtime.submit, completedBy: exec.runtime.completedBy }, [{ n: 1, line: `runtime/lay . ${path}`, words: words(`runtime/lay . ${path}`) }], at))
 }
 
 function finish (exec, dir, at, resumed, record) {

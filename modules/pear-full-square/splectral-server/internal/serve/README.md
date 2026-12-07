@@ -1,6 +1,6 @@
 # serve
 
-Runs Splectral's server in this process: the site, a folder's records as lines, the install's structure, streamed.
+Runs SPLectral's server in this process: the site, a folder's records as lines, the install's structure, streamed.
 
 ## Signature
 
@@ -29,7 +29,7 @@ It cannot listen there: `not served at <host>:<port>`.
 
 ## Design
 
-- `GET` only: the site (`site`), at `/` and `/install` with Splectral's
+- `GET` only: the site (`site`), at `/` and `/install` with SPLectral's
   own page (`page`) in it, at `/<position>/<path>` with that
   component's page `<path>`; `/records`, `/record/<key>`, `/structure`,
   `/stream`. Anything else is answered 404, another method 405.

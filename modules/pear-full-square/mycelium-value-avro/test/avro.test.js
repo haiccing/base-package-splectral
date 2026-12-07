@@ -34,7 +34,7 @@ test('a name is its URI, exact both ways', (t) => {
   t.is(avro.uriOf('pearFullSquare.myceliumValueAvro.record'), 'pear-full-square/mycelium-value-avro/record')
   t.is(avro.uriOf('org.apache.avro.Thing_1'), null, 'a name from elsewhere: no URI')
   t.is(avro.uriOf('Plain'), null)
-  t.exception(() => avro.fullnameOf('haiccing/node-1/x'), /data name/, 'a segment that is no data name')
+  t.exception(() => avro.fullnameOf('haiccing/peer-1/x'), /data name/, 'a segment that is no data name')
 })
 
 test('a value to bytes and back, single-object encoded', (t) => {
@@ -107,17 +107,17 @@ test('is and is-like, one mechanism: a core type\'s variant read as AVRO is; a d
   const reg = registry()
   const entry = { type: 'record', name: 'haiccing.basePackageRns.logEntry', fields: [{ name: 'key', type: 'string' }, { name: 'timestamp', type: 'long' }, { name: 'uri', type: 'string' }, { name: 'output', type: ['null', 'string'], default: null }] }
   const line = { type: 'record', name: 'splectral.baseComponentLogViewer.line', fields: [{ name: 'timestamp', type: 'long' }, { name: 'uri', type: 'string' }, { name: 'output', type: ['null', 'string'], default: null }] }
-  const bytes = encode(reg, entry, { key: 'k', timestamp: 5, uri: 'swarm-1/node-2', output: 'ok' })
+  const bytes = encode(reg, entry, { key: 'k', timestamp: 5, uri: 'swarm-1/peer-2', output: 'ok' })
   const fp = fingerprintIn(bytes)
   const variant = { ...line, name: 'splectral.baseComponentLogViewer.logEntry' }
   t.ok(avro.is(reg, fp, variant).is, 'is: one core type (logEntry), another variant (its namespace): read as AVRO reads it')
   t.alike(avro.isLike(reg, fp, variant).aliases, {}, 'no alias generated for a variant')
-  t.alike({ ...avro.decode(reg, bytes, { as: variant }) }, { timestamp: 5, uri: 'swarm-1/node-2', output: 'ok' }, 'the variant reads it, key skipped')
+  t.alike({ ...avro.decode(reg, bytes, { as: variant }) }, { timestamp: 5, uri: 'swarm-1/peer-2', output: 'ok' }, 'the variant reads it, key skipped')
   t.absent(avro.is(reg, fp, line).is, 'is: not the same core type')
   const like = avro.isLike(reg, fp, line)
   t.ok(like.like, 'is-like: the same thing, with less detail')
   t.alike(like.aliases, { 'splectral.baseComponentLogViewer.line': ['haiccing.basePackageRns.logEntry'] }, 'the aliases generated for the read, said with the answer')
-  t.alike({ ...avro.decode(reg, bytes, { as: line }) }, { timestamp: 5, uri: 'swarm-1/node-2', output: 'ok' }, 'read as the line: key skipped')
+  t.alike({ ...avro.decode(reg, bytes, { as: line }) }, { timestamp: 5, uri: 'swarm-1/peer-2', output: 'ok' }, 'read as the line: key skipped')
   t.ok(avro.is(reg, fp, { ...entry, fields: [...entry.fields, { name: 'more', type: 'int', default: 0 }] }).is, 'is: a version of the same type, evolved within the rules')
   t.ok(avro.is(reg, fp, { ...line, aliases: ['haiccing.basePackageRns.logEntry'] }).is, 'is: a declared alias')
   const u = encode(reg, { type: 'record', name: 'a.Box', fields: [{ name: 'in', type: ['null', { type: 'record', name: 'a.Small', fields: [{ name: 'x', type: 'int' }] }] }] }, { in: { x: 1 } })

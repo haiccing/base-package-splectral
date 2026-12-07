@@ -11,15 +11,21 @@ const write = (d, files) => { for (const [p, v] of Object.entries(files)) { mkdi
 const tree = files => { const d = mkdtempSync(join(tmpdir(), 'patterns-')); write(d, files); return d }
 const HOWTO = p => `# a how-to\n\nDoes it.\n\nPattern: ${p}\n\n## Steps\n\n\`\`\`sh\n# why\nls\n\`\`\`\n`
 
-test('patterns: read from a package\'s files; a program started by a hook; a platform and its component; a runnable how-to', (t) => {
+test('patterns: read from a package\'s files; a program started by a hook; a platform and its component; a runnable how-to; a setup laying variants', (t) => {
   const made = []
   try {
     const protocol = tree({ 'package.json': {}, 'protocol.js': '', 'mrepo/links/.layer.json': {}, 'mrepo/runtime/hooks/boot.haicc': 'a/b' }); made.push(protocol)
-    const component = tree({ 'package.json': {}, 'mrepo/packages/.layer.json': {}, 'mrepo/runtime/service.json': {}, 'scripts/start.sh': 'true' }); made.push(component)
+    const component = tree({ 'package.json': {}, 'mrepo/packages/.layer.json': {}, 'mrepo/runtime/service-state/first.json': {}, 'scripts/start.sh': 'true' }); made.push(component)
     const docs = tree({ 'package.json': { docs: true }, 'mrepo/main/.layer.json': {} }); made.push(docs)
     const app = tree({ 'package.json': {}, 'run.js': '' }); made.push(app)
     t.alike(patternsOf(protocol), ['package', 'protocol-package', 'layer', 'hooks'], 'a protocol package with a layer and hooks')
     t.alike(patternsOf(component), ['package', 'component', 'mrepo-definition', 'service', 'continuation-script'], 'a component: its list, a service, a script')
+    const served = tree({ 'package.json': {}, 'protocol.js': '', 'mrepo/packages/.layer.json': {} }); made.push(served)
+    t.alike(patternsOf(served), ['package', 'protocol-package', 'component', 'mrepo-definition'], 'a component with a protocol of its own')
+    const typed = tree({ 'package.json': {}, 'protocol.js': '', 'types/thing.avsc': {} }); made.push(typed)
+    t.alike(patternsOf(typed), ['package', 'protocol-package', 'types'], 'a package declaring core types')
+    const varied = tree({ 'package.json': {}, 'protocol.js': '', 'types/thing.avsc': {}, 'mrepo/avro/.layer.json': {}, 'mrepo/avro/variants/haicc/inbox.json': { type: 'org/p/thing' } }); made.push(varied)
+    t.alike(patternsOf(varied), ['package', 'protocol-package', 'layer', 'types', 'variants'], 'a package whose setup lays variants')
     t.alike(patternsOf(docs), ['package', 'documentation-package'], 'a documentation package: its layers are pages, not a layer it brings')
     t.alike(patternsOf(app), ['package', 'app'])
     const runnable = tree({ 'package.json': {}, 'run.js': '', 'howto/demo/README.md': '# demo\n', 'howto/demo/steps.haicc': '# step: x\n. crud/read .\n', 'howto/other/README.md': '# other\n' }); made.push(runnable)

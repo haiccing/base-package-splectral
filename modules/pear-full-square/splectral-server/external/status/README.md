@@ -1,6 +1,6 @@
 # status
 
-Says whether Splectral's server runs, where it is served and what it follows.
+Says whether SPLectral's server runs, where it is served and what it follows.
 
 ## Signature
 

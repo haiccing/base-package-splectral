@@ -2,7 +2,9 @@
 
 Writes the mrepo's info layer from its linked packages' bundles, replacing what is there.
 
-Each linked package's bundle is read for its READMEs, its `package.json`,
+Each linked package (its packages manifest's latest record,
+`/packages/manifest`, its packages in deploy order) has its bundle read
+for its READMEs, its `package.json`,
 its list and its third-party record; where its list documents the store
 (`"documents": "store"`), every other package in the store too, through
 its packages manifest's mapping, read only. Run by a hook, where the
@@ -16,8 +18,12 @@ itself.
 
 ## Returns
 
-`{ keywords, pages, changed, problems }`: how many keywords and pages,
-whether the layer changed, how many problems.
+What it did, said, a fact a line: `Extracted the info of <n> packages:
+<k> keywords, <p> pages.`; whether the layer changed (`The info layer
+changed: <n> put, <n> removed.`, or `Nothing changed: the info layer as
+it was.`); its problems (`<n> problems in its pages:
+info/problems.json.`, or `No problems in its pages.`). Which files: what
+the request changed, in its processing.
 
 What it writes, in the `info` layer:
 
@@ -28,11 +34,11 @@ What it writes, in the `info` layer:
   choices, `[{ page, section?, see?, oneliner, below, generated? }]`
   (`.` its README); a package's keywords are its own, kept apart;
 - `index.json`: the mrepo's own keywords: the top, each organisation,
-  `modules`, `third-party`, `schemas`;
+  `modules`, `third-party`;
 - `packages.json`: the packages, the contexts, `{ oneliner, own?,
   documented? }`; `keywords.json`: a short keyword and the packages that
   have it;
-- `modules/README.md`, `third-party/README.md`, `schemas/README.md` and
+- `modules/README.md`, `third-party/README.md` and
   each organisation's page, made here;
 - `problems.json`: `[{ keyword?, page?, check, detail }]`;
 - `.layer.json`, when the layer has none.
@@ -40,8 +46,8 @@ What it writes, in the `info` layer:
 ## Errors
 
 - A URI that is not the mrepo itself.
-- The packages manifest is no document; it documents the store and
-  names none.
+- The packages manifest's latest record does not read; it documents the
+  store and names none.
 
 ## Design
 

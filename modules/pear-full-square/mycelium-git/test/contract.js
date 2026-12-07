@@ -192,6 +192,12 @@ export function contract (name, makeBackend) {
     await t.exception(w.createLayer('execute/main', 'x', { author, time }), /not a layer/)
     await t.exception(w.createLayer('publish/x', 'x', { author, time }), /not a layer/)
     await t.exception(w.createLayer('main/x', 'x', { author, time }), /not a layer/)
+    await t.exception(w.createLayer('avro/x', 'x', { author, time }), /not a layer/, 'avro: a layer on its own, nothing below its name')
+    await t.exception(w.createLayer('haicc', 'x', { author, time }), /not a layer: haicc/, 'haicc: a plane, its layers below it')
+    const box = await w.createLayer('haicc/inbox', 'Create haicc/inbox', { author, time })
+    t.alike((await wb.readCommit(box)).parents, [], 'haicc/inbox: a layer, an orphan')
+    await t.exception(w.createLayer('inbox', 'x', { author, time }), /not a layer: inbox/, 'inbox: no layer at the top')
+    await t.exception(w.createLayer('outbox', 'x', { author, time }), /not a layer: outbox/, 'outbox: no layer at the top')
     await t.exception(w.createLayer('other/x', 'x', { author, time }), /not a layer/)
   })
 

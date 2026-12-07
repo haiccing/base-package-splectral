@@ -1,0 +1,17 @@
+{
+  "name": "mycelium-topic-folder",
+  "version": "0.1.0",
+  "description": "A topic implemented on a folder: records named by their offset, offsets given under the folder's lock, the latest record read.",
+  "type": "module",
+  "main": "index.js",
+  "scripts": {
+    "test": "brittle-bare test/*.test.js"
+  },
+  "license": "MIT",
+  "dependencies": {
+    "fs-native-extensions": "1.5.3"
+  },
+  "devDependencies": {
+    "brittle": "4.5.0"
+  }
+}

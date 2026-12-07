@@ -11,7 +11,7 @@ one.
 
 `linkOf(exec, position, entry)`, async: `position` as written at `main`
 (`host`); `entry` one of its sources, `{ mrepo, link }`; `exec` reads
-the links layer (`exec.find`) and names this mrepo's folder
+the links layer (`exec.select`, `exec.read`) and names this mrepo's folder
 (`exec.runtime.dir`).
 
 ## Returns
@@ -23,16 +23,24 @@ The shortcut as a command is sent on to it:
 ```
 
 - `mrepo`: the linked mrepo's unique URI.
-- `folder`: its folder, relative to this mrepo's, as its link's record
-  says it (`../local/host`); `null` when it has no record here.
+- `folder`: its folder, relative to this mrepo's, as its link says it
+  (`../local/host`); `null` when it has no link here.
 - `dir`: the same, absolute, when the context names this mrepo's folder.
 
 ## Design
 
-- **Where it leads is read from the links layer**, the mrepo's own: a
-  record a link, by the link's own key, which the shortcut names:
-  everything this machine knows of the linked mrepo. No record: not
-  reachable from here. `main` holds what is needed to show a link.
+- **Where it leads is read from the links layer**, the mrepo's own, one
+  topic, the index (`/links`, its value a `link-index`, `{ links }`,
+  the runtime package's type): every link of the mrepo, each with its
+  mount point (`mount`: `main/host`, `avro/registry/link`) and its data
+  from there, read from its latest record; a shortcut's link the one of
+  `main`'s whose key the shortcut names: everything this machine knows
+  of the linked mrepo. None: not reachable from here. `main` holds what
+  is needed to show a link.
+- **The index changed by an array of changes** (`relink`), each by its
+  mount point's URI: a deploy adds its link, a teardown removes it; the
+  new record returned, the caller writing it (`base-docs-package`,
+  `mrepo/links`).
 - **Only the link in main.** A shortcut is a node with a list of its
   sources; one is in use for now, the first.
 - **Own shortcuts only.** An mrepo knows its own. Those of a linked
@@ -45,10 +53,14 @@ The shortcut as a command is sent on to it:
 - `shortcutsAt(exec, position)`: the sources recorded there, `[]` when
   it has none.
 - `MAIN`: `main`, the layer positions are in.
-- `LINKS`: `links`, the layer. `linkPath(key)`: a link's record there,
-  `links/<key>.json`. `linked(exec, key)`: the record, `null` when
-  there is none. `NODE`: `.node.json`.
-- `IDENTITY`: `/runtime/mrepo.json`, an mrepo's own `{ uri }`.
+- `LINKS`: `/links`, the layer's topic, the index. `LINK_TYPE`,
+  `LINK_INDEX_TYPE`: its types' URIs, the runtime package's `link` and
+  `link-index`. `links(reader)`: every link, the latest record's (none,
+  or a tombstone: `[]`). `linked(exec, key)`: a link of `main`'s by its
+  key, `null` when there is none. `relink(reader, changes)`: the index
+  changed, `[{ key: <mount>, value: <link> }]`, a value `null` removing
+  it; the new record (`mycelium-topic-folder`'s `next`) returned for the
+  caller to write. `NODE`: `.node.json`.
 - `swarmOf(uri)`: the swarm of a unique URI, its first segment, `local`
   when it has none. `LOCAL`: `local`, the namespace of the mrepos in
   none.

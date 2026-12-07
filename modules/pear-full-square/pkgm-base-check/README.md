@@ -34,8 +34,11 @@ The mrepo side:
 - **Structure**: every leaf of `mrepo/` has a valid `.layer.json`, with its
   mode and description; no README inside a layer; a file in a folder
   without a `.layer.json` contributes to a layer another package defines;
-  a preloaded request is a well formed record; the packages are listed by
-  name.
+  a file in a runtime topic's folder (`mrepo/runtime/<folder>/`, but
+  `hooks/`) is a laid record (its topic a string, its offset null, its
+  value's type in `headers.valueType`, a value), and no package lays the
+  identity (`mrepo/runtime/identity/`, made at deploy); the packages are
+  listed by name.
 - **Protocol**: every action its `protocol.js` configures has its
   function, and the other way round; each has its description and URIs.
   Every action is a documented method: the function mounted is the one

@@ -3,8 +3,9 @@
 //               where it stopped at a shortcut; with it NODE
 //               shortcut: where a node's sources are recorded and where
 //               they lead (the links layer):
-//               shortcutOf, shortcutsAt, linkOf, linked, linkPath,
-//               swarmOf, namespaceOf, uriOf, IDENTITY, SHORTCUTS, LINKS,
-//               LOCAL, NODE, MAIN
+//               shortcutOf, shortcutsAt, linkOf, linked, links, relink,
+//               swarmOf, namespaceOf, uriOf, SHORTCUTS, LINKS, LINK_TYPE,
+//               LINK_INDEX_TYPE, LOCAL,
+//               NODE, MAIN
 export { query } from './internal/query/index.js'
-export { shortcutOf, shortcutsAt, linkOf, linked, linkPath, swarmOf, namespaceOf, uriOf, IDENTITY, SHORTCUTS, LINKS, LOCAL, NODE, MAIN } from './internal/shortcut/index.js'
+export { shortcutOf, shortcutsAt, linkOf, linked, links, relink, swarmOf, namespaceOf, uriOf, SHORTCUTS, LINKS, LINK_TYPE, LINK_INDEX_TYPE, LOCAL, NODE, MAIN } from './internal/shortcut/index.js'

@@ -13,6 +13,9 @@ import { extractAction } from '../external/extract/index.js'
 import { get } from '../external/get/index.js'
 import { clear } from '../external/clear/index.js'
 
+// The packages manifest, its topic's record: its packages in deploy order, by name.
+const MANIFEST_AT = '/packages/manifest/1762732800000.json'
+const MF = ({ packages, store = null }) => Buffer.from(JSON.stringify({ topic: '/packages/manifest', key: null, offset: 1762732800000, headers: { valueType: 'haiccing/base-package-boot/package-manifest' }, value: { packages: packages.map(name => ({ name, sha256: 'x', id: null, entries: [], addons: [] })), sources: [], store } }))
 const B = s => Buffer.from(s)
 const J = b => JSON.parse(b.toString())
 const page = (title, line, menu = [], rest = '') => `# ${title}\n\n${line}\n${menu.length ? `\n## Links\n\n${menu.map(([l, t]) => `- [${l}](${t})`).join('\n')}\n` : ''}${rest}`
@@ -84,7 +87,7 @@ test('extract: the keywords from the top down, split on package; a jump, a categ
   const out = extract(mrepo())
   const index = J(out['/index.json'])
   const [y, x, d] = ['org/base-component-y', 'org/base-package-x', 'org/package-docs-mrepo'].map(p => idx(out, p))
-  t.alike(index['.'][0].below, ['org', 'modules', 'third-party', 'schemas'], 'the top: its organisations, the three made here')
+  t.alike(index['.'][0].below, ['org', 'modules', 'third-party'], 'the top: its organisations, the two made here')
   t.is(index['.'][0].page, 'packages/org/base-component-y/README.md', 'the top page: the mrepo\'s own package\'s README')
   t.alike(index.org[0].below, ['org/base-component-y', 'org/base-package-x', 'org/package-docs-mrepo'], 'an organisation: its packages in full form, the mrepo\'s own first, then its included ones')
   t.ok(index.org[0].generated && out['/packages/org/README.md'].toString().includes('- [base-package-x](base-package-x/)'), 'its page made here')
@@ -102,9 +105,8 @@ test('extract: the keywords from the top down, split on package; a jump, a categ
   t.ok(out['/modules/org/mod-base-x/external/run/README.md'] && !Object.keys(out).some(p => p.startsWith('/packages/org/base-package-x/modules/org')), 'its pages written once, at the module\'s place')
   t.ok(out['/modules/README.md'].toString().includes('- [mod-base-x](mod-base-x/)'), 'modules: a page made here')
   t.ok(out['/third-party/README.md'].toString().includes('| [brittle]() | 3.0.0 | Apache-2.0 | 2 packages |'), 'third-party: a page made here, each module once')
-  const schemas = out['/schemas/README.md'].toString()
-  t.ok(/\| `org\/base-package-x\/answer` \| `[0-9a-f]{16}` \| `said` \| 1 packages \|/.test(schemas) && schemas.includes('| `org/mod-base-x/thing` |'), 'schemas: a page made here, each once by its URI, its fingerprint, its fields: the package\'s own, its modules\'')
-  t.ok(index.modules[0].generated && index['third-party'][0].generated && index.schemas[0].generated, 'all marked as made here')
+  t.ok(!Object.keys(out).some(k => k.startsWith('/schemas/')), 'a package\'s schemas/ not read: no page made of them')
+  t.ok(index.modules[0].generated && index['third-party'][0].generated && !index.schemas, 'both marked as made here; no schemas page (types are the schema registry\'s: avro-registry/types)')
 })
 
 test('extract: what does not fit is a problem, never resolved silently', (t) => {
@@ -152,38 +154,43 @@ test('the actions: extract writes the layer, get reads it by keywords', async (t
       mkdirSync(join(dir, 'packages', 'org'), { recursive: true })
       writeFileSync(join(dir, 'packages', `${p.pkg}.bundle`), b.toBuffer())
     }
-    const files = { '/packages/manifest.json': B(JSON.stringify({ packages: { 'org/base-package-x': {}, 'org/package-docs-mrepo': {}, 'org/base-component-y': {} } })) }
+    const files = { [MANIFEST_AT]: MF({ packages: ['org/base-package-x', 'org/package-docs-mrepo', 'org/base-component-y'] }) }
     const writes = []
     const exec = {
       runtime: { dir },
       read: async p => { if (!(p in files)) throw new Error(`nothing at ${p}`); return files[p] },
+      // a topic's records, as an execution selects them
+      select: async u => Object.keys(files).filter(p => p.startsWith(u.slice(0, -1)) && !p.slice(u.length - 1).includes('/')).map(p => [p, {}]),
       find: async function (p) { try { return await this.read(p) } catch { return null } },
-      log () {},
-      step: async (event, data, fn) => fn(),
+      log (level, event, line) { if (typeof line !== 'string') throw new Error(`not a log entry: ${event}`) },
+      step: async (event, line, fn) => fn(),
       put: (p, bytes) => { writes.push(p); files[p] = Buffer.from(bytes) },
       remove: p => { writes.push(p); delete files[p] }
     }
     await t.exception(get(exec, {}), /no info extracted in this mrepo yet/, 'get before extract: said')
     const r = await extractAction(exec, { uri: ['.'] })
-    t.alike([r.changed, r.problems], [true, 2], 'extracted: its two problems counted')
+    t.ok(/^Extracted the info of 3 packages: \d+ keywords, \d+ pages\.\nThe info layer changed: \d+ put, 0 removed\.\n2 problems in its pages: info\/problems\.json\.$/.test(r), `extracted, said: what changed, its two problems counted: ${r}`)
     t.ok(files['/info/.layer.json'] && files['/info/index.json'], 'the layer written, its config when it had none')
     const n = writes.length
-    t.alike([(await extractAction(exec, { uri: ['.'] })).changed, writes.length], [false, n], 'again: nothing changed, nothing written')
+    t.alike([(await extractAction(exec, { uri: ['.'] })).split('\n')[1], writes.length], ['Nothing changed: the info layer as it was.', n], 'again: nothing changed, nothing written')
     await t.exception(extractAction(exec, { uri: ['main', 'x'] }), /info extract: the whole mrepo only/)
+    // get: the page asked for, said as it is written; the keywords below it, each as it is asked
+    const below = r => r.message.split('\n').filter(l => l.startsWith('- '))
+    const first = r => r.message.split('\n')[0]
     const top = await get(exec, {})
-    t.alike([top.keyword, top.choices[0].title, top.choices[0].below.map(b => b.keyword)], ['.', 'base-component-y', ['org', 'modules', 'third-party', 'schemas']], 'nothing asked: the top page and its keywords: its organisations, the three made here')
-    t.absent(top.choices[0].page.includes('## Links'), 'the page without its menus: they are its keywords')
+    t.is(first(top), '.: The y component.', 'nothing asked: the top page, its keyword and what it is first')
+    t.alike(below(top).map(l => l.slice(2).split(':')[0]), ['org', 'modules', 'third-party'], 'its keywords below it, a line each: its organisations, the two made here')
+    t.alike(top.attachments.map(a => [a.name, a.type, typeof a.value, a.value.includes('## Links'), top.message.includes(a.value)]), [['base-component-y', 'avro/string', 'string', false, false]], 'the page itself attached, a text, without its menus (they are its keywords); not also said')
     const run = await get(exec, { args: ['org/base-package-x/run'] })
-    t.alike([run.keyword, run.context, run.choices[0].title, run.choices[0].oneliner, run.choices[0].below], ['org/base-package-x/run', 'org/base-package-x', 'run', 'Runs x.', [{ keyword: 'org/base-package-x/run/signature', oneliner: '`run(exec, form)`.', choices: 1 }]], 'in a package\'s context, its name in front: an action, its page, its sections below, written as they are asked')
-    t.alike((await get(exec, { args: ['org', 'base-package-x', 'run', 'signature'] })).choices[0], { title: 'Signature', oneliner: '`run(exec, form)`.', page: '`run(exec, form)`.', below: [], context: 'org/base-package-x', packages: ['org/base-package-x'] }, 'a section, the keywords as words; its context said')
-    t.is((await get(exec, { args: ['base-package-x/run'] })).context, 'org/base-package-x', 'its name alone, the only one of that name here: the same context')
-    t.alike((await get(exec, { args: ['org'] })).choices[0].below.map(b => [b.keyword, b.oneliner]), [['org/base-component-y', 'The y component.'], ['org/base-package-x', 'The x protocol.'], ['org/package-docs-mrepo', 'The mrepo, documented.']], 'an organisation: its packages, the contexts')
-    const own = await get(exec, { args: ['mrepo'] })
-    t.alike([own.keyword, own.context, own.choices[0].oneliner], ['org/base-component-y/mrepo', 'org/base-component-y', 'Its list.'], 'a short keyword: the mrepo\'s own package\'s first, its context said')
-    const run2 = await get(exec, { args: ['run'] })
-    t.alike([run2.keyword, run2.context], ['org/base-package-x/run', 'org/base-package-x'], 'a short keyword not its own: the one package that has it, its context said')
+    t.alike([first(run), below(run)], ['org/base-package-x/run: Runs x.', ['- org/base-package-x/run/signature: `run(exec, form)`.']], 'in a package\'s context, its name in front: an action, its sections below it, each written as it is asked')
+    const sig = await get(exec, { args: ['org', 'base-package-x', 'run', 'signature'] })
+    t.alike([sig.message, sig.attachments], ['org/base-package-x/run/signature: `run(exec, form)`.', [{ name: 'Signature', type: 'avro/string', value: '`run(exec, form)`.' }]], 'a section, the keywords as words: what it is said, its text attached')
+    t.is(first(await get(exec, { args: ['base-package-x/run'] })), 'org/base-package-x/run: Runs x.', 'its name alone, the only one of that name here: the same context')
+    t.alike(below(await get(exec, { args: ['org'] })), ['- org/base-component-y: The y component.', '- org/base-package-x: The x protocol.', '- org/package-docs-mrepo: The mrepo, documented.'], 'an organisation: its packages, the contexts')
+    t.is(first(await get(exec, { args: ['mrepo'] })), 'org/base-component-y/mrepo: Its list.', 'a short keyword: the mrepo\'s own package\'s first, written in its context')
+    t.is(first(await get(exec, { args: ['run'] })), 'org/base-package-x/run: Runs x.', 'a short keyword not its own: the one package that has it, in its context')
     await t.exception(get(exec, { args: ['org/base-package-x/nothing'] }), /no org\/base-package-x\/nothing here: nearest org\/base-package-x, below it run, howto, test, modules, config/, 'a keyword not there in a context: the nearest there, and what is below it')
-    await t.exception(get(exec, { args: ['nothing'] }), /no nothing here: nearest \., below it org, modules, third-party, schemas/, 'not there at all: the top, and what is below it')
+    await t.exception(get(exec, { args: ['nothing'] }), /no nothing here: nearest \., below it org, modules, third-party/, 'not there at all: the top, and what is below it')
   } finally { rmSync(dir, { recursive: true, force: true }) }
 })
 
@@ -197,33 +204,34 @@ test('documents: store: every other package in the store documented, below its o
     bundle(store, other)
     mkdirSync(join(store, 'addons'), { recursive: true })
     const files = {
-      '/packages/manifest.json': B(JSON.stringify({ store, packages: { 'org/base-package-x': {}, 'org/package-docs-mrepo': {}, 'org/base-component-y': {} } })),
+      [MANIFEST_AT]: MF({ store, packages: ['org/base-package-x', 'org/package-docs-mrepo', 'org/base-component-y'] }),
       '/packages/.layer.json': B(JSON.stringify({ packages: ['org/base-package-x', 'org/package-docs-mrepo', 'org/base-component-y'], documents: 'store' }))
     }
     const exec = {
       runtime: { dir },
       read: async p => { if (!(p in files)) throw new Error(`nothing at ${p}`); return files[p] },
+      // a topic's records, as an execution selects them
+      select: async u => Object.keys(files).filter(p => p.startsWith(u.slice(0, -1)) && !p.slice(u.length - 1).includes('/')).map(p => [p, {}]),
       find: async function (p) { try { return await this.read(p) } catch { return null } },
-      log () {},
-      step: async (event, data, fn) => fn(),
+      log (level, event, line) { if (typeof line !== 'string') throw new Error(`not a log entry: ${event}`) },
+      step: async (event, line, fn) => fn(),
       put: (p, bytes) => { files[p] = Buffer.from(bytes) },
       remove: p => { delete files[p] }
     }
     await extractAction(exec, { uri: ['.'] })
     t.alike(J(files['/info/packages.json'])['else/base-package-w'], { oneliner: 'The w protocol.', documented: true }, 'a package in the store, not in the list: documented, a context of its own')
-    t.alike((await get(exec, { args: ['else'] })).choices[0].below.map(b => b.keyword), ['else/base-package-w'], 'below its organisation')
-    t.alike([(await get(exec, { args: ['run'] })).choices.map(c => c.keyword)], [['org/base-package-x/run', 'else/base-package-w/run']], 'a short keyword in two packages: a choice each, apart')
+    t.alike((await get(exec, { args: ['else'] })).message.split('\n').filter(l => l.startsWith('- ')), ['- else/base-package-w: The w protocol.'], 'below its organisation')
+    t.alike((await get(exec, { args: ['run'] })).message.split('\n').filter(l => l.startsWith('== ')), ['== org/base-package-x/run (org/base-package-x): Runs x.', '== else/base-package-w/run (else/base-package-w): Runs w.'], 'a short keyword in two packages: a choice each, apart')
     const added = { pkg: 'else/base-package-v', files: { '/README.md': B(page('base-package-v', 'The v protocol.')) } }
     bundle(store, added)
-    t.is((await extractAction(exec, { uri: ['.'] })).changed, true, 'extract again: what is new in the store added')
+    t.ok(/^The info layer changed/.test((await extractAction(exec, { uri: ['.'] })).split('\n')[1]), 'extract again: what is new in the store added')
     t.ok(J(files['/info/packages.json'])['else/base-package-v'], 'there')
-    t.is((await extractAction(exec, { uri: ['.'] })).changed, false, 'and again: nothing new, nothing changed')
-    const r = await clear(exec, { uri: ['.'] })
-    t.ok(r.removed > 0, `clear: the build removed, ${r.removed} files`)
+    t.is((await extractAction(exec, { uri: ['.'] })).split('\n')[1], 'Nothing changed: the info layer as it was.', 'and again: nothing new, nothing changed')
+    t.ok(/^Cleared the info layer's build: \d+ files removed\.$/.test(await clear(exec, { uri: ['.'] })), 'clear: the build removed, said')
     t.alike(Object.keys(files).filter(p => p.startsWith('/info/') && p !== '/info/.layer.json'), [], 'nothing of it left, the layer\'s config kept')
-    t.alike(await clear(exec, { uri: ['.'] }), { removed: 0, again: true }, 'clear again: nothing built, a repeat')
+    t.is(await clear(exec, { uri: ['.'] }), 'Nothing built in the info layer: nothing removed.', 'clear again: nothing built, a repeat')
     await t.exception(clear(exec, { uri: ['main', 'x'] }), /info clear: the whole mrepo only/)
-    files['/packages/manifest.json'] = B(JSON.stringify({ packages: {} }))
+    files[MANIFEST_AT] = MF({ packages: [] })
     await t.exception(extractAction(exec, { uri: ['.'] }), /documents: store: the packages manifest names no store/, 'documents the store, names none: said')
   } finally { rmSync(dir, { recursive: true, force: true }); rmSync(store, { recursive: true, force: true }) }
 })
@@ -242,7 +250,7 @@ test('get: a short keyword several packages have: a choice each, kept apart, eac
   }
   const exec = { read: async p => { if (!(p in files)) throw new Error(`nothing at ${p}`); return files[p] }, find: async p => files[p] ?? null, log () {} }
   const r = await get(exec, { args: ['test-reports'] })
-  t.alike([r.keyword, r.context, r.choices.map(c => [c.keyword, c.context, c.oneliner])], ['test-reports', undefined, [['org/b/test-reports', 'org/b', 'The proof.'], ['org/c/test-reports', 'org/c', 'The proof.']]], 'one choice a package, the same page twice: packages are apart; each with the keyword to go on with in its context')
+  t.alike([r.message.split('\n')[0], r.message.split('\n').filter(l => l.startsWith('== ')), r.attachments.length], ['test-reports: 2 choices, each apart.', ['== org/b/test-reports (org/b): The proof.', '== org/c/test-reports (org/c): The proof.'], 2], 'one choice a package, the same page twice: packages are apart; each under the keyword to go on with in its context, its page attached')
 })
 
 // the template's bundle, as a runtime reads it
@@ -257,7 +265,7 @@ test('the template, extracted from its bundle: its keywords, nothing against its
   const index = J(out['/index.json'])
   const own = idx(out, 'haiccing/base-docs-package')
   for (const k of ['.', 'mrepo', 'test', 'test/info', 'test-reports', 'name', 'example', 'example/hello', 'example/hello/notes/mrepo', 'readmes', 'a-new-package']) t.ok(own[k], `its own: ${k}`)
-  for (const k of ['haiccing', 'modules', 'third-party', 'schemas']) t.ok(index[k], `the mrepo's: ${k}`)
+  for (const k of ['haiccing', 'modules', 'third-party']) t.ok(index[k], `the mrepo's: ${k}`)
   const mine = J(out['/problems.json']).filter(p => (p.page ?? '').startsWith('packages/'))
   for (const p of mine) t.comment(`${p.page}: ${p.check}: ${p.detail}`)
   t.is(mine.length, 0, 'its own pages: no problem (the modules it carries are theirs)')

@@ -1,7 +1,7 @@
 // structure: the install as its completed commands made it: the mrepos, a
 // tree, each with its state (README.md beside it).
 
-// The position a swarm's node's replica is linked at: a swarm node is
+// The position a swarm's peer's replica is linked at: a swarm's peer is
 // shown as one node, its container part of it.
 const CONTAINER = 'container'
 const isReplica = uri => uri.endsWith(`/${CONTAINER}`)
@@ -22,7 +22,7 @@ export function createStructure (root) {
   // of the node it changed, or null.
   function one (at, out) {
     if (!out || typeof out !== 'object') return null
-    // a swarm node's replica: what happens in it is its node's container's
+    // a swarm's peer's replica: what happens in it is its peer's container's
     const node = isReplica(at) ? at.slice(0, -CONTAINER.length - 1) : at
     const n = nodes.get(node)
     // deployed: a child of the mrepo that executed it, by its unique URI

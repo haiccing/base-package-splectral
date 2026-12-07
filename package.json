@@ -17,5 +17,12 @@
   },
   "scripts": {
     "test": "bare test/run.js"
+  },
+  "status": "unknown",
+  "pending": [],
+  "signoff": {
+    "package": null,
+    "integration": null,
+    "regression": null
   }
 }

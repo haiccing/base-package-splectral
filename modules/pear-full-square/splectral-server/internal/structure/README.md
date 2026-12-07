@@ -29,9 +29,9 @@ record that was sent on nowhere was executed.
 
 ## Design
 
-- **A swarm node is one node**: its replica in a container is no node
-  of its own. What is executed in the replica (`<node>/container`) is
-  its node's container's: the replica's service state.
+- **A swarm's peer is one node**: its replica in a container is no node
+  of its own. What is executed in the replica (`<peer>/container`) is
+  its peer's container's: the replica's service state.
 - **Where a command was executed**: the last mrepo it was sent on to,
   from its log; the root when it was sent on nowhere.
 - **Only what completed without error** changes anything.

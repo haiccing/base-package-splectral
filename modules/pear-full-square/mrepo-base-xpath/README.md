@@ -25,19 +25,21 @@ nothing local to a machine.
 /main/host/.shortcuts.json     [{ "mrepo": "local/host", "link": "<key>" }]
 ```
 
-Where it leads on this machine is in the links layer, the mrepo's own:
-the link's record, by the key the shortcut names:
+Where it leads on this machine is in the links layer, the mrepo's own,
+one topic, the index: every link of the mrepo with its mount point, the
+one a shortcut names by its key among `main`'s:
 
 ```
-/links/<key>.json     { "key": "<key>", "uri": "local/host", "at": "host", "folder": "../local/host", ... }
+/links/<offset>.json  { ..., "value": { "links": [{ "mount": "main/host", "key": "<key>", "uri": "local/host", "at": "host", "folder": "../local/host", ... }, { "mount": "avro/registry/link", "uri": "local/avro-registry" }] } }
 ```
 
 ## Unique URIs
 
 Every mrepo has a unique URI, a path, `<namespace>/<name>`, in its
-runtime layer (`/runtime/mrepo.json`). What the boot mrepo creates is
+runtime layer (the identity topic, `/runtime/identity`: its latest
+record, `mrepo-base-request`'s `IDENTITY`). What the boot mrepo creates is
 `local/<name>`: `local/host`; `local` is the namespace of what is in
-none. A swarm's node, deployed at `swarms/<swarm>/<name>`, is
+none. A swarm's peer, deployed at `swarms/<swarm>/<name>`, is
 `<swarm>/<name>`; a how-to's mrepo, below a `howtos` node, the path
 below it (`haiccing/base-package-crud/howto/query/boot`). A shortcut
 names the mrepo it leads to by that URI.

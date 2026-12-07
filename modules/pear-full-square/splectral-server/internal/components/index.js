@@ -3,7 +3,7 @@
 // beside it).
 import fs, { existsSync, readdirSync, readFileSync, mkdirSync, rmSync } from 'bare-fs'
 import { join } from 'bare-path'
-import { record, guid, queueOf, keyed, drop, answered } from 'mrepo-base-request'
+import { record, guid, queueOf, keyed, drop, completed as completedIn } from 'mrepo-base-request'
 import { programState } from 'mrepo-base-runtime'
 import { documents } from 'mycelium-container-document'
 import { registry } from 'mycelium-value-avro'
@@ -149,9 +149,9 @@ export async function ask ({ boot, root, form, timeout = 120 }) {
   const command = Array.isArray(form.command) ? form.command : []
   if (!command.length) return { error: 'a data request names no command' }
   const parts = at === '.' ? command : ['haicc', at, ...command]
-  // dropped as everyone drops a record; its answer under the same offset
+  // dropped as everyone drops a record; the completed request under the same offset
   const offset = drop(boot, root, { ...record(TOPIC, parts), headers: { trigger: 'external', by: 'splectral' } })
-  const text = await answered(boot, offset, { timeout })
+  const text = await completedIn(boot, offset, { timeout })
   if (text === null) return { error: `no response in ${timeout} s: ${parts.join(' ')}` }
   const done = JSON.parse(text).value.value
   const raw = form.raw === true ? { record: text } : {}

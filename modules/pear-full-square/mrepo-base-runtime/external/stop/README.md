@@ -3,7 +3,7 @@
 Ends the program of a package placed in the mrepo's folder, waited for until its process has ended.
 
 The other half of `runtime/start`: a hook ends what a hook started (a
-Splectral component's `stop` hook its renderer).
+SPLectral component's `stop` hook its renderer).
 
 ## Signature
 
@@ -16,8 +16,9 @@ Splectral component's `stop` hook its renderer).
 
 ## Returns
 
-`{ stopped, ended }`: the package's path, and `{ pid, how }` (`how`
-being `SIGTERM` or `SIGKILL`); `ended` is `null` when none was running.
+What it did, said: `Ended the program of <path>, pid <pid> (<how>).`,
+`how` being `SIGTERM` or `SIGKILL`; none running: `The program of
+<path> was not running: nothing ended.`
 
 ## Errors
 

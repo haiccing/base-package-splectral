@@ -1,11 +1,11 @@
 # components
 
-Splectral's components as the server sees them, and the exchange with each over its Splectral inbox and outbox.
+SPLectral's components as the server sees them, and the exchange with each over its SPLectral inbox and outbox.
 
 ## Signature
 
 - `createComponents({ dir, boot, root, mrepos, wait, timeout, every })`:
-  the components `splectral/install` recorded in Splectral's folder `dir`
+  the components `splectral/install` recorded in SPLectral's folder `dir`
   (`components/<position>.json`), each one's outbox followed; `boot` the
   root mrepo's folder, its inbox the one gateway; `root` its unique URI;
   `mrepos()` the install's mrepos as the server knows them (`serve`'s
@@ -36,9 +36,9 @@ None thrown: what fails is the form's `error`. Its program not running
 - **What passes is fixed**, the same for every component, request records
   as documented (a form in an envelope, its key), written whole into a
   folder:
-  - a page asked for, into the component's Splectral inbox:
+  - a page asked for, into the component's SPLectral inbox:
     `{ request: "page", path, query }`; its completed form back in its
-    Splectral outbox, `output` the page's HTML, its links relative to its
+    SPLectral outbox, `output` the page's HTML, its links relative to its
     section (the site gives the page its base: `site`);
   - data asked for, by the component, in its outbox: `{ request: "data",
     at, command }`: run as a terminal runs a command, into the root

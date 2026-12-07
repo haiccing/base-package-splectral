@@ -6,7 +6,7 @@ import { existsSync, mkdirSync, cpSync, rmSync, readFileSync } from 'bare-fs'
 import { join, dirname, relative } from 'bare-path'
 import crypto from 'bare-crypto'
 import { spawnSync } from 'bare-subprocess'
-import { record, drop, answered } from 'mrepo-base-request'
+import { record, drop, completed, hasInbox } from 'mrepo-base-request'
 
 // Where the pairs are, under the work folder, by the child's unique URI:
 // each the container's haicc home, mounted into it.
@@ -16,9 +16,9 @@ export const PAIRS = 'containers'
 export const IMAGE = 'debian:bookworm-slim'
 // Where the container's haicc home is seen inside it.
 export const HOME = '/haicc'
-// The container's boot mrepo, its folder in its work folder, its address.
+// The container's boot mrepo, its folder in its work folder (dropped into
+// there; a record's topic its plane's, /haicc/inbox).
 const BOOT = join('work', 'mrepos', 'boot')
-const BOOT_URI = 'local/boot'
 // Where the container's platform answers to: the pair's outside.
 const REPLY = '/haicc/pair'
 // How long the container is given to install and boot, and a platform
@@ -41,22 +41,23 @@ export function pairOf (exec, c) {
   if (!work) throw new Error('no work folder in the context: a pair is made beside the mrepos')
   const dir = join(work, PAIRS, c.mrepo)
   const boot = join(dir, BOOT)
-  const node = join(dir, 'work', 'mrepos', c.mrepo)
+  const peer = join(dir, 'work', 'mrepos', c.mrepo)
   const name = `haicc-pair-${c.mrepo.replace(/\//g, '-')}-${crypto.createHash('sha256').update(dir).digest('hex').slice(0, 8)}`
   const mine = exec.runtime.dir
-  return { dir, boot, node, name, folder: relative(mine, node), platform: relative(mine, boot), home: dirname(work) }
+  return { dir, boot, peer, name, folder: relative(mine, peer), platform: relative(mine, boot), home: dirname(work) }
 }
 
 // One platform command for the container's: dropped into its boot
-// mrepo's inbox, its completed form waited for in its outbox.
+// mrepo's inbox (haicc/inbox), its completed form waited for in its outbox
+// (haicc/outbox).
 // -> its completed form; throws on none in time
 // log: none (the caller's step says what was sent and what came back)
 async function platform (p, parts, { timeout = WAIT } = {}) {
   // (a reply topic: a request without one is answered to nobody, its
   // completed form not written to the outbox)
-  const offset = drop(p.boot, BOOT_URI, { ...record(REPLY, parts), headers: { trigger: 'external' } })
+  const offset = drop(p.boot, { ...record(REPLY, parts), headers: { trigger: 'external' } })
   // time: the wait for another install's answer, bounded; past the bound, said
-  const back = await answered(p.boot, offset, { timeout })
+  const back = await completed(p.boot, offset, { timeout })
   if (back === null) throw new Error(`the container's platform did not answer in ${timeout} s: ${parts.join(' ')}`)
   return JSON.parse(back).value.value
 }
@@ -79,7 +80,7 @@ export async function deployPair (exec, c, { target, sources }) {
   const p = pairOf(exec, c)
   if (existsSync(p.dir)) throw new Error(`in the way: ${p.dir}`)
   for (const f of ['bin', 'pins']) if (!existsSync(join(p.home, f))) throw new Error(`no haicc install beside the work folder: ${join(p.home, f)}`)
-  const folders = sources.filter(s => s.kind === 'folder').map(s => s.path)
+  const folders = sources.map(s => s.path)
   let made = false
   try {
     mkdirSync(p.dir, { recursive: true })
@@ -106,7 +107,7 @@ export async function deployPair (exec, c, { target, sources }) {
     // waits until its runtime takes it in.
     await exec.step('boot', { at: p.boot }, async () => {
       // time: the wait for the container's boot, bounded
-      for (const end = Date.now() + WAIT * 1000; !existsSync(join(p.boot, 'inbox'));) {
+      for (const end = Date.now() + WAIT * 1000; !hasInbox(p.boot);) {
         const state = docker('inspect', '--format', '{{.State.Status}}', p.name).out
         // time: past the bound, or the container gone, said
         if (state !== 'running' || Date.now() >= end) throw new Error(`its container did not boot: ${p.name} (${state || 'gone'}): ${last(docker('logs', '--tail', '5', p.name).err)}`)
@@ -137,10 +138,10 @@ export async function teardownPair (exec, c, recorded) {
   const p = pairOf(exec, c)
   const name = recorded.container?.name ?? p.name
   const running = docker('inspect', '--format', '{{.State.Status}}', name).out === 'running'
-  const answered = running ? await exec.step('platform', f => ({ at: c.at, error: f?.error?.message ?? null }), () => platform(p, ['boot/teardown', c.at])) : null
+  const back = running ? await exec.step('platform', f => ({ at: c.at, error: f?.error?.message ?? null }), () => platform(p, ['boot/teardown', c.at])) : null
   await exec.step('container', { container: name, running }, async () => {
     docker('rm', '-f', name)
     rmSync(p.dir, { recursive: true, force: true })
   })
-  return { container: name, platform: answered ? (answered.error ? { error: answered.error.message ?? answered.error } : answered.output) : null }
+  return { container: name, platform: back ? (back.error ? { error: back.error.message ?? back.error } : back.output) : null }
 }

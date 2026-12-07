@@ -1,6 +1,6 @@
 # start
 
-Starts Splectral's server: the page served, the root mrepo's outbox folder followed.
+Starts SPLectral's server: the page served, the root mrepo's outbox folder followed.
 
 The server is its own process, started from the package's bundle in the
 mrepo's `packages/`. It follows the outbox folder of the install's root
